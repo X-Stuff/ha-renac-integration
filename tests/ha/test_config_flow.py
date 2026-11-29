@@ -546,8 +546,17 @@ async def test_the_settings_reach_the_blocks_and_the_entities_after_the_reload(h
         "quiet_time_s": 3,
         "live_mode": {"live_mode_live_s": 2, "live_mode_energy_s": 20, "live_auto_off_s": 15},
         "more_groups": {"power32": False, "protection": True, "protection_interval_s": 12, "undocumented": False, "undocumented_interval_s": 60},
+        "dashboard": {"phase_sections": True},
         "advanced": {"reply_timeout_s": 2.5, "first_reply_timeout_s": 8, "connect_timeout_s": 4, "age_intervals": 4},
     }
+    registry = er.async_get(hass)
+
+    def phase_entities_enabled() -> list[bool]:
+        """Whether a per-phase power and a phase's export the phase sections show are enabled."""
+        entity_ids = [registry.async_get_entity_id("sensor", DOMAIN, f"{config.entry_id}_{key}") for key in ("meter1_power_l2", "grid_export_energy_l2")]
+        return [registry.async_get(entity_id or "").disabled_by is None for entity_id in entity_ids]
+
+    assert phase_entities_enabled() == [False, False]
     result = await options.async_configure(result["flow_id"], form)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -559,19 +568,22 @@ async def test_the_settings_reach_the_blocks_and_the_entities_after_the_reload(h
     assert (inverter.live_intervals["live"], inverter.live_intervals["power32"], inverter.live_intervals["energy"]) == (2, 2, 20)
     assert inverter.enabled["protection"] and not inverter.enabled["power32"] and inverter.age_intervals == 4
     assert client is not None and (client.quiet_time_s, client.reply_timeout_s, client.first_reply_timeout_s, client.connect_timeout_s) == (3, 2.5, 8, 4)
-    # The protection group's entities are there now...
-    registry = er.async_get(hass)
+    # The phase sections' entities are on, and the protection group's entities are there now...
+    assert phase_entities_enabled() == [True, True]
     connect_time = f"{config.entry_id}_connect_time"
     await wait_until(lambda: registry.async_get_entity_id("sensor", DOMAIN, connect_time) is not None)
 
-    # ...and go when the group is turned off; the other settings stay, and the form shows them.
+    # ...and go when the group is turned off, as the phase sections' entities do; the other settings stay, and the form
+    # shows them.
     result = await options.async_init(config.entry_id)
     result = await options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     assert default_of(result, "live_interval_s") == 7 and default_of(result, "more_groups", "protection") is True
     form["more_groups"]["protection"] = False
+    form["dashboard"]["phase_sections"] = False
     result = await options.async_configure(result["flow_id"], form)
     await hass.async_block_till_done()
     assert registry.async_get_entity_id("sensor", DOMAIN, connect_time) is None and config.options["live_interval_s"] == 7
+    assert phase_entities_enabled() == [False, False]
 
 
 async def test_the_cloud_relays_settings_reach_its_blocks_and_a_hidden_setting_keeps_its_value(hass: HomeAssistant, socket_enabled: None) -> None:
@@ -592,6 +604,7 @@ async def test_the_cloud_relays_settings_reach_its_blocks_and_a_hidden_setting_k
         "forward_writes": True,
         "live_mode": {"live_mode_live_s": 5, "live_mode_energy_s": 60, "live_auto_off_s": 10},
         "more_groups": {"power32": True, "protection": False, "protection_interval_s": 24, "undocumented": False, "undocumented_interval_s": 60},
+        "dashboard": {"phase_sections": False},
         "advanced": {"reply_timeout_s": 2, "age_intervals": 3, "handshake": False, "forward_bad_crc": True},
     }
     result = await options.async_configure(result["flow_id"], form)

@@ -7,30 +7,40 @@ which stay sensors too; the battery status as its mode, the request flags as att
 nothing stays per phase, only Grid voltage enabled by default. The device shows the model, the serial and the
 firmware; the connection states and the battery's flags are binary sensors. The two ways in, the cloud relay (server
 mode) and TCP polling (client mode), are diagnostic sensors of their own, each off, standing by or in use.
+
+Each phase's grid export and import, which the inverter does not count, are estimated by Home Assistant from the
+phase's meter power; their names say so. The entities the dashboard's phase sections show are enabled by default
+while the settings have them on.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.core import HomeAssistant
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from .const import BINARY_KEYS, DEVICE_KEYS
+from .dashboard_views import PHASE_EXPORT, PHASE_IMPORT, PHASE_SECTION_KEYS
 from .entity import RegisterEntity, RenacEntity, add_when_serial_known, registers_shown
 from .inverter_device import InverterDevice, RenacConfigEntry
 from .relay_battery import RelayBattery
 from .renac_protocol import REGISTERS_BY_KEY, Kind, Register, Source
+from .renac_protocol.energy_counter import EnergyCounter
 from .renac_protocol.register_table import BATTERY_MODES, BATTERY_STATUS_BALANCE_CHARGE_BIT, BATTERY_STATUS_FORCED_CHARGE_BIT, BATTERY_STATUS_MODE_MASK
 from .renac_protocol.registers import CLOCK_KEYS, FAULT_WORD_ADDRESSES, PHASES, fault_summary
 
 # The three-phase powers shown as the sum of their phases.
 PHASE_SUMS = ("inverter_power", "eps_power", "meter1_power", "meter2_power", "meter3_power", "consumption_power")
+# The power each phase's grid export and import are counted from: negative while the phase exports, positive while it
+# imports.
+METER_POWER = "meter1_power"
 # The two PV strings' powers, summed as the PV power; the strings stay sensors of their own as well.
 PV_POWERS = {"pv1": "pv1_power", "pv2": "pv2_power"}
 # The per-phase quantities enabled by default.
@@ -58,7 +68,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RenacConfigEntry, async_
 
 
 def sensors(device: InverterDevice) -> list[RenacEntity]:
-    """The sensors: the registers of the enabled groups, those shown as one, the two ways in."""
+    """The sensors: the registers of the enabled groups, those shown as one, each phase's grid export and import, the
+    two ways in."""
     registers = registers_shown(device.inverter)
     keys = {register.key for register in registers}
     shown_as_one = {*DEVICE_KEYS, *BINARY_KEYS, *CLOCK_KEYS, BATTERY_STATUS_KEY, *PHASE_SUMS}
@@ -66,6 +77,8 @@ def sensors(device: InverterDevice) -> list[RenacEntity]:
         RegisterSensor(device, register) for register in registers if register.key not in shown_as_one and register.address not in FAULT_WORD_ADDRESSES
     ]
     entities += [SumSensor.of_phases(device, base) for base in PHASE_SUMS if f"{base}_l1" in keys]
+    phases = [phase for phase in PHASES if f"{METER_POWER}_{phase}" in keys]
+    entities += [PhaseGridEnergySensor(device, phase, export=export) for phase in phases for export in (True, False)]
     if keys.issuperset(PV_POWERS.values()):
         entities.append(SumSensor(device, "pv_power", "PV power", PV_POWERS))
     if any(register.address in FAULT_WORD_ADDRESSES for register in registers):
@@ -83,11 +96,13 @@ def sensors(device: InverterDevice) -> list[RenacEntity]:
 class RegisterSensor(RegisterEntity, SensorEntity):
     """One register: a number with its unit, an enum, or a text. An enum's state is the table's name as a key,
     lowercase with underscores, the form HA wants for the icons' and translations' state keys; the name itself is the
-    translation."""
+    translation. A per-phase one is disabled by default but Grid voltage, and those the phase sections show while they
+    are on."""
 
     def __init__(self, device: InverterDevice, register: Register) -> None:
         base, _, phase = register.key.rpartition("_")
-        super().__init__(device, register, enabled=phase not in PHASES or base in PHASES_SHOWN)
+        in_phase_sections = device.settings.phase_sections and register.key in PHASE_SECTION_KEYS
+        super().__init__(device, register, enabled=phase not in PHASES or base in PHASES_SHOWN or in_phase_sections)
         if register.kind in NUMBERS:
             self._attr_native_unit_of_measurement = register.unit or None
             self._attr_device_class = SensorDeviceClass.BATTERY if register.key == "soc" else DEVICE_CLASSES.get(register.unit)
@@ -152,6 +167,53 @@ class SumSensor(RenacEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         readings = self.readings
         return {name: readings[key].value for name, key in self.parts.items() if key in readings}
+
+
+class PhaseGridEnergySensor(RenacEntity, RestoreSensor):
+    """A phase's grid export or import in kWh, estimated by Home Assistant from the phase's meter power: at every read
+    of it, the export or import read before times the time since (energy_counter.py). A gap longer than a value stays
+    valid is not counted, nor one across a failed read. The total is kept over restarts. Disabled by default unless
+    the phase sections are on."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, device: InverterDevice, phase: str, *, export: bool) -> None:
+        key, name = (PHASE_EXPORT, "Grid export energy") if export else (PHASE_IMPORT, "Grid import energy")
+        super().__init__(device, f"{key}_{phase}", f"{name} {phase.upper()} (estimate)", enabled=device.settings.phase_sections)
+        self.power_key = f"{METER_POWER}_{phase}"
+        # Export is the negative meter power, import the positive one.
+        self.sign = -1 if export else 1
+        self.counter = EnergyCounter()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_sensor_data()
+        if last is not None and isinstance(last.native_value, int | float | Decimal):
+            self.counter.kwh = float(last.native_value)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._count()
+        super()._handle_coordinator_update()
+
+    def _count(self) -> None:
+        """The meter power read now, with the time its group was read, into the counter; none read, the counter
+        stops."""
+        inverter = self.device.inverter
+        reading = self.readings.get(self.power_key)
+        group = inverter.group_of(reading.register.address) if reading is not None else None
+        result = inverter.results.get(group.key) if group is not None else None
+        if reading is None or group is None or result is None:
+            self.counter.stop()
+            return
+        self.counter.add(self.sign * reading.value, result.finished_at, inverter.age_intervals * inverter.interval_of(group))
+
+    @property
+    def native_value(self) -> float:
+        return round(self.counter.kwh, 3)
 
 
 class FaultsSensor(RenacEntity, SensorEntity):

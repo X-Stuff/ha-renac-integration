@@ -140,7 +140,31 @@ Live mode at the top; the powers and the
 battery level now, each with its day; the energy counters of today and of
 the inverter's life; today's power and battery level as graphs; the
 inverter, PV, battery and energy counter lists. The Live mode badge opens the live view, where
-the switch reads the live data every 5 s for a minute.
+the switch reads the live data every 5 s for a minute. The live view
+shows the powers and the battery level as the tab does, then everything
+else it reads, in lists.
+
+**A section for each phase.** Configure, Settings, Renac dashboard, "A
+section for each phase" adds one section per phase, under the others:
+
+- a graph of the house, grid meter and inverter power of the phase,
+  today;
+- **≈ L1 Export** and **≈ L1 Import**: the grid export and import of the
+  phase today;
+- the values of the phase, which the Inverter list then leaves out.
+
+Turning it on turns on the entities these sections show; turning it off
+turns them off again. The inverter counts export and import only for all
+phases together, so Home Assistant estimates them for each phase from
+the meter power of the phase: the entities **Grid export energy L1
+(estimate)** to **Grid import energy L3 (estimate)**. The more often the
+live data is read, the closer the estimate is; read every 30 s, it
+misses short peaks.
+
+Why per phase: the inverter's export limit, zero export too, works on
+the sum of the three phases. Some grid meters count each phase on its
+own, so one phase can import while another exports, and the meter counts
+both. The sections show where that happens.
 
 The dashboard follows your entities: a new inverter gets its tab, an
 entity you turn on appears in its list. You can edit it like any
@@ -159,8 +183,9 @@ your changes.
   itself off; the optional register groups, 32-bit powers, protection
   settings and undocumented registers; TCP polling's quiet time after
   the cloud's requests; whether the cloud relay passes the cloud's writes
-  to the inverter. Advanced, collapsed: the timeouts and a few more. Save
-  restarts the connection with the new settings.
+  to the inverter; the dashboard's section for each phase. Advanced,
+  collapsed: the timeouts and a few more. Save restarts the connection
+  with the new settings.
 - **Set the cloud URL:** where the module sends its data, as
   `address:port`. Shown only for a module that has answered Home
   Assistant. Submit changes the module's firmware setting at once.

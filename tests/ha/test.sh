@@ -10,7 +10,7 @@
 # The container is removed after the run (--rm). The exit code is the tests'.
 set -e
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-image=renac-ha-test:2026.9.2
+image=renac-ha-test:2026.10.4
 
 old=$(docker images -q "$image")
 if [ -z "$old" ]; then

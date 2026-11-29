@@ -1,6 +1,7 @@
 """The Renac N3-HV protocol core, in small blocks: the frames and the framer, the channel, the connection and the
 listener, the poll groups, the register table and the decoders, the inverter, the handshake, the DNS client, the cloud
-session, and the poller that runs them (PLAN D39, §6.5); apart from them, the module's AT session (§6.11).
+session, and the poller that runs them (PLAN D39, §6.5); apart from them, the module's AT session (§6.11) and the energy
+counter, which counts kWh from power readings.
 
 Standalone: standard library only, no Home Assistant import, no third-party package.
 The tests and the command-line tools import it by this name; the integration imports it relatively.

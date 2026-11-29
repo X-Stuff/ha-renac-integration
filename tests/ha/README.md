@@ -8,7 +8,7 @@ repo's root. Nothing in it reaches Renac's cloud or a real module.
 
 | Service | Address | What it is | Ports |
 |---|---|---|---|
-| `homeassistant` | .10 | Home Assistant 2026.9.2, the configuration `fixtures/ha_config`, the integration mounted read-only | 8123, also on the host; 20145 for server mode |
+| `homeassistant` | .10 | Home Assistant 2026.11.3, the configuration `fixtures/ha_config`, the integration mounted read-only | 8123, also on the host; 20145 for server mode |
 | `mock-cloud` | .20 | Renac's cloud as the mock plays it: polls whoever dials it | 20146 |
 | `mock-module-1` | .31 | the fake HF-LPT270 of an N3-HV-10.0, serial `8301033231001064`: socket B dials the mock cloud; its AT side; a TCP link in place of Bluetooth | UDP 48899, 18898 |
 | `mock-module-2` | .32 | the same, an N3-HV-6.0, serial `8301063231000206` | UDP 48899, 18898 |
@@ -23,7 +23,7 @@ change it in `compose.yaml`, every address with it.
 ## Start
 
 ```
-docker build -t renac-ha-test:2026.9.2 tests/ha     # once: the image the mocks run in (tests/ha/test.sh builds it too)
+docker build -t renac-ha-test:2026.10.4 tests/ha    # once: the image the mocks run in (tests/ha/test.sh builds it too)
 docker compose -f tests/ha/compose.yaml up -d
 ```
 

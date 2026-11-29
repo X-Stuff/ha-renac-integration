@@ -14,7 +14,7 @@ custom_components/renac_local/    the integration: manifest, config flow, the in
   renac_protocol/                 the standalone core in small blocks: the frames and the framer, the channel, the
                                   connection and the listener, the poll groups and the register table, the inverter,
                                   the handshake, the DNS client, the cloud session, and the poller that runs them;
-                                  the module's AT session
+                                  the module's AT session; the energy counter
 tools/                            relay_client.py (client mode), cloud_relay.py (server mode) and set_sockb.py (the
                                   module's socket B), the command-line tools
 tests/                            pytest: core tests, mocks on 127.0.0.1, file tests
@@ -60,7 +60,8 @@ The core tests and the tools run on any platform. The Home Assistant
 glue's tests, `tests/ha`, need Home Assistant, which runs on Linux only;
 where it is not installed, pytest leaves that folder out. They run in
 Docker (Linux or WSL2), in the official Home Assistant image of the
-release the integration targets with the test harness of that release.
+newest release the test harness is made for, with that harness
+(`tests/ha/Dockerfile` says how to move it to another release).
 `tests/ha/test.sh` builds the image when it is missing or its Dockerfile
 changed, then runs the tests in it, the core's on the image's Python
 3.14 included; the container is removed after the run. Its arguments are

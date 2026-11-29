@@ -4,9 +4,10 @@ as before; a saved change reloads the entry.
 
 The form: each group's interval; TCP polling's quiet time; whether the cloud relay passes the cloud's writes outside
 the clock to the inverter (D18); live mode's intervals and its auto-off; the optional groups with their intervals;
-and, collapsed, Advanced: the reply, first-reply and connect timeouts, how many intervals a word stays valid for, the
-cloud relay's handshake and its forwarding of frames with a bad CRC. A setting of a way in that is off is not shown
-and keeps its value. The options hold every time in seconds; the form shows each in its own unit.
+the Renac dashboard's phase sections; and, collapsed, Advanced: the reply, first-reply and connect timeouts, how many
+intervals a word stays valid for, the cloud relay's handshake and its forwarding of frames with a bad CRC. A setting
+of a way in that is off is not shown and keeps its value. The options hold every time in seconds; the form shows each
+in its own unit.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ LIVE_AUTO_OFF_S = 60.0
 # The form's sections; Advanced is collapsed.
 LIVE_MODE = "live_mode"
 MORE_GROUPS = "more_groups"
+DASHBOARD = "dashboard"
 ADVANCED = "advanced"
 # The ways in a setting is for: shown only while that way is on. The cloud: server mode with a cloud to relay to.
 SERVER = "server"
@@ -79,6 +81,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("protection_interval_s", PROTECTION_GROUP.interval_s, "h", section=MORE_GROUPS),
     Setting(UNDOCUMENTED_GROUP.key, False, section=MORE_GROUPS),
     Setting("undocumented_interval_s", UNDOCUMENTED_GROUP.interval_s, "min", section=MORE_GROUPS),
+    Setting("phase_sections", False, section=DASHBOARD),
     Setting("reply_timeout_s", REPLY_TIMEOUT_S, "s", minimum=0.5, section=ADVANCED),
     Setting("first_reply_timeout_s", FIRST_REPLY_TIMEOUT_S, "s", minimum=0.5, section=ADVANCED, way=CLIENT),
     Setting("connect_timeout_s", CONNECT_TIMEOUT_S, "s", minimum=0.5, section=ADVANCED, way=CLIENT),
@@ -92,7 +95,8 @@ SETTINGS_BY_KEY = {setting.key: setting for setting in SETTINGS}
 @dataclass(frozen=True)
 class Settings:
     """The settings as the core's blocks take them: the inverter's intervals, live intervals, enabled groups and age
-    limit; client mode's quiet time and timeouts; the reply timeout of both ways; the cloud relay's policies."""
+    limit; client mode's quiet time and timeouts; the reply timeout of both ways; the cloud relay's policies; and the
+    dashboard's phase sections."""
 
     intervals: dict[str, float]
     live_intervals: dict[str, float]
@@ -106,6 +110,7 @@ class Settings:
     connect_timeout_s: float
     handshake: bool
     forward_bad_crc: bool
+    phase_sections: bool
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Settings:
@@ -133,6 +138,7 @@ class Settings:
             connect_timeout_s=value("connect_timeout_s"),
             handshake=value("handshake"),
             forward_bad_crc=value("forward_bad_crc"),
+            phase_sections=value("phase_sections"),
         )
 
 

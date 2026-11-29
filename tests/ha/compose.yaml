@@ -26,7 +26,7 @@
 name: renac-ha-test
 
 x-mock: &mock
-  image: renac-ha-test:2026.9.2
+  image: renac-ha-test:2026.10.4
   volumes:
     - ../..:/repo:ro
   environment:
@@ -34,7 +34,8 @@ x-mock: &mock
 
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.9.2
+    # The newest release; the glue's tests run on the newest one their harness is made for (tests/ha/Dockerfile).
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
     # The seed's files go in only where the state has none (cp -n), then the image's own start.
     entrypoint: ["/bin/sh", "-c", "mkdir -p /config/.storage; cp -n /seed/* /config/.storage/; exec /init"]
     ports:

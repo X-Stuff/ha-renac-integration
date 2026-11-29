@@ -65,6 +65,7 @@ trace.
 | `Inverter` | the schedule, the raw words with their times, each group's last result; no I/O; readings decoded on demand |
 | `CloudSession` | one per module session: connects to the cloud, answers or forwards its requests, applies the write policy |
 | `Poller` | the one loop: what is sent, when, through which connection; server first, the client while the module is away |
+| `EnergyCounter` | kWh from power readings, as HA's Riemann sum helper with its left method: at each reading the power before, when positive, times the time since; a gap over the limit given, or across `stop()`, not counted; no I/O |
 
 **The framer** drops leading `00`/`FF` bytes, knows the frame lengths of
 both directions (a device stream carries replies, a master's stream
@@ -207,6 +208,20 @@ then the groups on their timers.
   current and frequency disabled). PV power is PV1 plus PV2 with the
   strings as attributes. Meter 2 and 3 are disabled by default; the entity
   registry keeps what the user enables.
+- **Each phase's grid export and import** are estimated by HA, since the
+  inverter counts them only for the sum of the phases: Grid export energy
+  L1 (estimate) to Grid import energy L3 (estimate), keys
+  `grid_export_energy_l1` … `grid_import_energy_l3`, kWh,
+  `total_increasing`, kept over restarts (a restore sensor). An
+  `EnergyCounter` each, fed at every read of Meter 1 power of the phase
+  with the time its group was read: export is the negative power, import
+  the positive. A gap longer than a value stays valid (the age intervals
+  times the group's interval) is not counted, nor one across a failed read.
+  The inverter's zero export works on the sum of the phases, while some
+  grid meters count each phase on its own; these show the difference.
+  Disabled by default, like the per-phase powers, unless the phase
+  sections are on (below); "(estimate)" in the name says they are not the
+  inverter's count.
 - **Shown as one**: the sixteen fault words as one Faults sensor, the set
   bits by name, `none` when clear, the non-zero words as attributes; the
   six clock registers as one Clock sensor in HA's time zone; the battery
@@ -266,7 +281,22 @@ and deletes the stored views when they are the integration's; edited ones
 stay. The day's graphs are statistics graphs of the recorder's 5-minute
 means, because the raw states, read every few seconds, draw as steps with
 gaps in HA's history graph. The Energy tab needs HA's energy dashboard set
-up and is the whole home's, not one inverter's.
+up and is the whole home's, not one inverter's. The live subview starts
+with the tab's Now section, the powers and the SoC with their day's
+graphs, under the switch; its lists leave those six out.
+
+**The phase sections**, a setting off by default (Configure → Settings →
+Renac dashboard), end the inverter's tab with a section per phase: a
+statistics graph of the phase's consumption, Meter 1 and inverter power;
+two statistic cards side by side, the change since midnight of the
+phase's estimated export and import, named "≈ L1 Export" and "≈ L1
+Import" (≈: HA's estimate); and the phase's values of the Inverter list,
+which that list then leaves out. A phase without entities has no
+section, as any section without cards. Turning the setting on or off
+enables or disables the entities the sections show in the registry, in
+the options flow before the save; HA reloads the entry once more 30 s
+after an entity is enabled, its own rule. An entity registered later
+takes it from its default, which follows the setting.
 
 ## The setup flow
 
@@ -335,8 +365,10 @@ never a constant, a default or a table's values; code only the tests use
 is removed with its tests. The tests hold no data of the real unit at any
 time: identities and values are random, made by the test itself or by the
 fake module, so no capture is needed. The core's tests run anywhere; the
-HA glue's run in Docker in the official HA image of the targeted release
-with that release's test harness. The core's tests run there with the
+HA glue's run in Docker in the official HA image of the newest release
+the test harness is made for, with that harness: each harness release
+pins one HA release, so a new HA waits for its harness. The core's tests
+run there with the
 harness's plugin off (`-p no:homeassistant`): its pytest-socket blocks
 every socket, 127.0.0.1 included. The glue tests send the AT discovery to
 the fake's port on 127.0.0.1, never a broadcast.
@@ -362,5 +394,6 @@ the fake's port on 127.0.0.1, never a broadcast.
 | Requests | reply timeout 3 s, one retry, 100 ms gap; settle time 1 s; a session's identity check retried after 10 s |
 | Groups | live 30 s, energy 5 min, settings 1 h, protection 24 h, identity daily; a failed group retried after 60 s; the words valid for three intervals |
 | Live mode | live 5 s, energy 60 s, auto-off 1 min |
+| Dashboard | phase sections off |
 | Cloud | retries 5, 10, 30, then 60 s; 5 s after a drop |
 | Relay battery | every 5 min, request timeout 10 s |

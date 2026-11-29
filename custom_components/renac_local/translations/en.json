@@ -258,6 +258,16 @@
               "undocumented": "Five registers Renac's cloud reads that Renac's documents do not list."
             }
           },
+          "dashboard": {
+            "name": "Renac dashboard",
+            "description": "More sections on the Renac dashboard.",
+            "data": {
+              "phase_sections": "A section for each phase"
+            },
+            "data_description": {
+              "phase_sections": "Under the other sections, one section for each phase:\n- a graph of the house, grid meter and inverter power of the phase,\n- the grid export and import of the phase today.\nHome Assistant estimates the export and import of each phase from the meter power of the phase. The more often it reads the live data, the closer the estimate is.\nOn: the entities these sections show are turned on. Off: they are turned off."
+            }
+          },
           "advanced": {
             "name": "Advanced",
             "description": "Leave these as they are unless something does not work.",

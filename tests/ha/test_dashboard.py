@@ -1,6 +1,6 @@
-"""The Renac dashboard: the views built from what the registry has of an inverter; the dashboard in lovelace, written
-and following the registry until the user edits it, rebuilt on request, and an edited one kept through the last
-entry's removal while an untouched one goes."""
+"""The Renac dashboard: the views built from what the registry has of an inverter, the phase sections with the
+setting; the dashboard in lovelace, written and following the registry until the user edits it, rebuilt on request,
+and an edited one kept through the last entry's removal while an untouched one goes."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.renac_local.const import DOMAIN
 from custom_components.renac_local.dashboard import DASHBOARD, DASHBOARD_KEY, URL_PATH
-from custom_components.renac_local.dashboard_views import POWER_GRAPH, InverterEntities, Shown, build_dashboard
+from custom_components.renac_local.dashboard_views import PHASE_GRAPH, POWER_GRAPH, InverterEntities, Shown, build_dashboard
 from tests.ha.common import entry, groups_shown, set_up, wait_until
 from tests.mocks.mock_hf_lpt270 import Identity
 from tests.mocks.mock_relay import MockRelay
@@ -48,11 +48,43 @@ def test_the_views_hold_what_the_inverter_has_and_nothing_empty() -> None:
     assert tab["sections"][4]["cards"][1]["entities"] == [{"entity": "sensor.x_bms_max_cell_voltage", "name": "Bms max cell voltage"}]
 
     assert (live["path"], live["subview"]) == ("inverter-064-live", True)
-    assert [section["cards"][0]["heading"] for section in live["sections"]] == ["Live mode", "PV", "Inverter", "Battery"]
+    # The PV power moved from the PV list to the Now section, as on the tab; the list, empty, is left out.
+    assert [section["cards"][0]["heading"] for section in live["sections"]] == ["Live mode", "Now", "Inverter", "Battery"]
+    assert live["sections"][1] == tab["sections"][0]
     assert live["sections"][0]["column_span"] == 4 and live["sections"][2]["cards"][1]["entities"][1]["name"] == "Faults"
     assert energy["title"] == "Energy"
     # No inverter: a note, and the Energy tab all the same.
     assert [view["title"] for view in build_dashboard([], "renac-local")["views"]] == ["Renac", "Energy"]
+
+
+def test_the_phase_sections_come_last_with_the_setting_and_take_the_per_phase_values_out_of_the_inverter_list() -> None:
+    keys = ("inverter_power", "grid_voltage_l1", "consumption_power_l1", "meter1_power_l1", "inverter_power_l2")
+    keys += ("grid_export_energy_l1", "grid_import_energy_l1")
+    shown = {key: Shown(f"sensor.x_{key}", key) for key in keys}
+
+    def sections(phase_sections: bool) -> dict[str, dict[str, Any]]:
+        built = build_dashboard([InverterEntities("N3-HV-10.0", None, "entry1", shown, phase_sections)], "renac-local")["views"][0]["sections"]
+        return {section["cards"][0]["heading"]: section for section in built}
+
+    def listed(section: dict[str, Any]) -> list[str]:
+        return [row["name"] for card in section["cards"][1:] if card["type"] == "entities" for row in card["entities"]]
+
+    off, on = sections(False), sections(True)
+    assert list(on) == [*off, "Phase L1", "Phase L2"]
+    # Off, the Inverter list has every per-phase value; on, each phase's section has its own.
+    assert listed(off["Inverter"]) == ["grid_voltage_l1", "inverter_power", "inverter_power_l2", "meter1_power_l1", "consumption_power_l1"]
+    assert listed(on["Inverter"]) == ["inverter_power"]
+    # L1: the house's and the meter's power in their colours, the export and import today named by the phase, the
+    # values; L2: the inverter's power.
+    graph, export, imported, _ = on["Phase L1"]["cards"][1:]
+    rows = [(row["entity"], row["color"]) for row in graph["entities"]]
+    assert rows == [("sensor.x_consumption_power_l1", PHASE_GRAPH["consumption_power"]), ("sensor.x_meter1_power_l1", PHASE_GRAPH["meter1_power"])]
+    assert [(card["type"], card["entity"], card["name"], card["stat_type"]) for card in (export, imported)] == [
+        ("statistic", "sensor.x_grid_export_energy_l1", "≈ L1 Export", "change"),
+        ("statistic", "sensor.x_grid_import_energy_l1", "≈ L1 Import", "change"),
+    ]
+    assert listed(on["Phase L1"]) == ["grid_voltage_l1", "meter1_power_l1", "consumption_power_l1"]
+    assert [card["type"] for card in on["Phase L2"]["cards"][1:]] == ["statistics-graph", "entities"]
 
 
 async def test_the_dashboard_follows_the_registry_until_edited_and_an_edited_one_outlives_the_last_entry(

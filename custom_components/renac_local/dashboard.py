@@ -15,6 +15,8 @@ dashboard is still what the integration wrote last, which its own store remember
 editor, ends that: the dashboard is theirs, until Rebuild in the Configure menu writes the views over it. The last
 entry's removal takes the sidebar item with it, and deletes the stored views when they are the integration's; edited
 ones stay for the next setup.
+
+The phase sections, turned on or off in an entry's settings, turn the entities they show on or off in the registry.
 """
 
 from __future__ import annotations
@@ -32,7 +34,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
-from .dashboard_views import InverterEntities, Shown, build_dashboard
+from .dashboard_views import PHASE_SECTION_KEYS, InverterEntities, Shown, build_dashboard
+from .settings import Settings
 
 try:
     from homeassistant.components.lovelace.const import LOVELACE_DATA, ConfigNotFound
@@ -57,7 +60,8 @@ DASHBOARD_KEY: HassKey[RenacDashboard] = HassKey(f"{DOMAIN}_dashboard")
 
 def inverters_in_registry(hass: HomeAssistant) -> list[InverterEntities]:
     """Each entry's inverter as the registries have it: the device's name and serial, the entities enabled and not
-    hidden, by key; an entry without entities is left out. Sorted by name."""
+    hidden, by key, and whether its settings have the phase sections on; an entry without entities is left out. Sorted
+    by name."""
     devices, entities = dr.async_get(hass), er.async_get(hass)
     found = []
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -67,8 +71,21 @@ def inverters_in_registry(hass: HomeAssistant) -> list[InverterEntities]:
             if registered.disabled_by is None and registered.hidden_by is None and registered.translation_key:
                 shown[registered.translation_key] = Shown(registered.entity_id, registered.name or registered.original_name or registered.entity_id)
         if device is not None and shown:
-            found.append(InverterEntities(device.name_by_user or device.name or entry.title, device.serial_number, entry.entry_id, shown))
+            name = device.name_by_user or device.name or entry.title
+            found.append(InverterEntities(name, device.serial_number, entry.entry_id, shown, Settings.from_options(entry.options).phase_sections))
     return sorted(found, key=lambda inverter: inverter.name)
+
+
+@callback
+def enable_phase_entities(hass: HomeAssistant, entry_id: str, enabled: bool) -> None:
+    """The entities the entry's phase sections show, enabled or disabled in the registry: the phase sections turned
+    on or off. One not registered yet takes it from its default (sensor.py)."""
+    registry = er.async_get(hass)
+    for key in sorted(PHASE_SECTION_KEYS):
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_{key}")
+        registered = registry.async_get(entity_id) if entity_id is not None else None
+        if registered is not None and (registered.disabled_by is None) is not enabled:
+            registry.async_update_entity(registered.entity_id, disabled_by=None if enabled else er.RegistryEntryDisabler.INTEGRATION)
 
 
 class RenacDashboard:

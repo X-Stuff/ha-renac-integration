@@ -34,7 +34,9 @@ answers when the step opens; its submit sets socket B there, STATE-CHANGING. The
 
 Settings, in the Configure menu: one form of the entry's options, each setting as settings.py lists it, in sections,
 Advanced collapsed; the settings of a way in that is off are left out and keep their values. Save stores them as the
-options and Home Assistant reloads the entry (OptionsFlowWithReload).
+options and Home Assistant reloads the entry (OptionsFlowWithReload). The dashboard's phase sections turned on or off
+turn their entities on or off first (dashboard.py); Home Assistant reloads the entry once more 30 s after an entity
+is turned on.
 
 The flow's forms have fields only, no buttons, and Home Assistant's flows have no way back: what is only shown goes in a
 step's text, a choice is a menu, whose options act as buttons, Back among them. The texts are for everyone: simple
@@ -83,13 +85,13 @@ from .const import (
     CONF_SERVER,
     DOMAIN,
 )
-from .dashboard import DASHBOARD_KEY
+from .dashboard import DASHBOARD_KEY, enable_phase_entities
 from .module_wait import ModuleWait
 from .renac_protocol import AtError, AtSession, ChannelError, FoundModule, Listener, SocketB, dial, discover, read_identity
 from .renac_protocol.at_session import BROADCAST, DISCOVER_TIMEOUT_S
 from .renac_protocol.const import AT_PORT, CLOUD_PORT, DEFAULT_BIND, DEFAULT_CLIENT_PORT, DEFAULT_DNS_SERVER, DEFAULT_SERVER_PORT
 from .renac_protocol.dns import is_ip_literal
-from .settings import ADVANCED, options_from_form, settings_shown, ways_on
+from .settings import ADVANCED, Settings, options_from_form, settings_shown, ways_on
 
 LOGGER = logging.getLogger(__name__)
 
@@ -875,10 +877,14 @@ class RenacLocalOptionsFlow(SetCloudUrl, OptionsFlowWithReload):
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The settings form (settings.py): each one as the entry's options hold it, or the core's default; those of a
         way in that is off are left out and keep their values. Save stores them as the options; Home Assistant reloads
-        the entry."""
+        the entry. The phase sections turned on or off turn their entities on or off first."""
         options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(data={**options, **options_from_form(user_input)})
+            saved = {**options, **options_from_form(user_input)}
+            phase_sections = Settings.from_options(saved).phase_sections
+            if phase_sections != Settings.from_options(options).phase_sections:
+                enable_phase_entities(self.hass, self.config_entry.entry_id, phase_sections)
+            return self.async_create_entry(data=saved)
         return self.async_show_form(step_id="settings", data_schema=settings_schema(options, ways_on(self.config_entry.data)))
 
     async def _on_cloud_url_set(self, socket_b: SocketB) -> ConfigFlowResult:
