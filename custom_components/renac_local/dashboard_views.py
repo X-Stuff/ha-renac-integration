@@ -55,9 +55,9 @@ ALL_COUNTERS = [key for counter in COUNTERS for key in (counter, f"{counter}_tod
 POWER_GRAPH = {"pv_power": "light-blue", "battery_power": "green", "consumption_power": "blue-grey", "meter1_power": "deep-orange"}
 SOC_GRAPH = {"soc": None}
 # A phase's section: the phase's powers in a graph as the day's one, each in its colour, the house's and the meter's
-# as there; and the phase's grid export and import, which Home Assistant estimates from the phase's meter power
-# (sensor.py).
-PHASE_GRAPH = {"consumption_power": "blue-grey", "meter1_power": "deep-orange", "inverter_power": "amber"}
+# as there, the backup's at 0 while the grid is there; and the phase's grid export and import, which Home Assistant
+# estimates from the phase's meter power (sensor.py).
+PHASE_GRAPH = {"consumption_power": "blue-grey", "meter1_power": "deep-orange", "inverter_power": "amber", "eps_power": "purple"}
 PHASE_EXPORT = "grid_export_energy"
 PHASE_IMPORT = "grid_import_energy"
 # The status, badges under the tab's title; live mode's badge follows them, the way into the live subview.

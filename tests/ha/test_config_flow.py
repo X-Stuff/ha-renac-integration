@@ -570,6 +570,12 @@ async def test_the_settings_reach_the_blocks_and_the_entities_after_the_reload(h
     assert client is not None and (client.quiet_time_s, client.reply_timeout_s, client.first_reply_timeout_s, client.connect_timeout_s) == (3, 2.5, 8, 4)
     # The phase sections' entities are on, and the protection group's entities are there now...
     assert phase_entities_enabled() == [True, True]
+    # ...and the setup turns on one the integration turned off: one a newer version added to the sections.
+    eps_power = registry.async_get_entity_id("sensor", DOMAIN, f"{config.entry_id}_eps_power_l2") or ""
+    registry.async_update_entity(eps_power, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+    assert await hass.config_entries.async_reload(config.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(eps_power).disabled_by is None
     connect_time = f"{config.entry_id}_connect_time"
     await wait_until(lambda: registry.async_get_entity_id("sensor", DOMAIN, connect_time) is not None)
 

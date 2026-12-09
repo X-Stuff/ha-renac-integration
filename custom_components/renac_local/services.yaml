@@ -1,0 +1,13 @@
+get_faults:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: renac_local
+          multiple: true
+    start:
+      selector:
+        datetime:
+    end:
+      selector:
+        datetime:

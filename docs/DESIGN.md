@@ -66,6 +66,7 @@ trace.
 | `CloudSession` | one per module session: connects to the cloud, answers or forwards its requests, applies the write policy |
 | `Poller` | the one loop: what is sent, when, through which connection; server first, the client while the module is away |
 | `EnergyCounter` | kWh from power readings, as HA's Riemann sum helper with its left method: at each reading the power before, when positive, times the time since; a gap over the limit given, or across `stop()`, not counted; no I/O |
+| `FaultLog` | the faults raised and when: at each read of the fault words, a fault not active before is an entry; the active faults kept with the entries; old entries dropped; to and from a dict for JSON; no I/O |
 
 **The framer** drops leading `00`/`FF` bytes, knows the frame lengths of
 both directions (a device stream carries replies, a master's stream
@@ -252,6 +253,27 @@ then the groups on their timers.
   is also a line in the entry's persistent notification, every blocked
   write since the notification was last dismissed; past 100 lines the
   earlier ones are counted; an HA restart empties it.
+- **The fault log**, one per entry, for reports over a day, a week or a
+  month, which the Faults sensor's history cannot give past the
+  recorder's purge. Each time all sixteen fault words have been read, the
+  fault names (the Faults sensor's) go into a `FaultLog`: a fault not
+  active before is an entry `{time, fault}`, so a fault that stays on is
+  one entry and one that clears and comes back is another. The active
+  faults are kept with the entries, so a restart during a fault adds
+  nothing. Words not read change nothing. HA's Store keeps it as JSON,
+  `.storage/renac_local.faults.<entry id>`: `{"active": [...], "faults":
+  [{"time", "fault"}]}`, times in UTC; loaded at setup, saved 10 s after a
+  change and at the unload, so a reload loads it; deleted with the entry.
+  Entries older than a year go, and the oldest past 10,000, so a fault
+  that keeps coming and going cannot fill the disk. A file that holds no
+  log is logged and replaced.
+- **The action `renac_local.get_faults`**, response only, registered at
+  the integration's setup: `device_id` (one or more; none, every inverter
+  set up), `start` and `end` (none, no limit; a time without a zone is
+  HA's). The response is keyed by device id: the device's name, the
+  active faults, and the entries from `start` up to `end` in HA's time
+  zone. A device that is not an inverter set up is a validation error. It
+  reads the logs only.
 
 ## Live mode and the dashboard
 
@@ -287,7 +309,10 @@ graphs, under the switch; its lists leave those six out.
 
 **The phase sections**, a setting off by default (Configure → Settings →
 Renac dashboard), end the inverter's tab with a section per phase: a
-statistics graph of the phase's consumption, Meter 1 and inverter power;
+statistics graph of the phase's consumption, Meter 1, inverter and backup
+(EPS) power, the backup's at 0 while the grid is there (a line of HA's
+statistics graph cannot start hidden: its hidden lines start empty on
+every page);
 two statistic cards side by side, the change since midnight of the
 phase's estimated export and import, named "≈ L1 Export" and "≈ L1
 Import" (≈: HA's estimate); and the phase's values of the Inverter list,
@@ -296,15 +321,21 @@ section, as any section without cards. Turning the setting on or off
 enables or disables the entities the sections show in the registry, in
 the options flow before the save; HA reloads the entry once more 30 s
 after an entity is enabled, its own rule. An entity registered later
-takes it from its default, which follows the setting.
+takes it from its default, which follows the setting. While the setting
+is on, the entry's setup enables those the integration disabled: an
+entity a newer version adds to the sections (the backup power of each
+phase in 0.3.0) was registered disabled before it; one the user disabled
+stays so.
 
 ## The blueprints
 
 `blueprints/automation/renac_local/` holds two automation blueprints that
 send messages to Telegram: `energy_report.yaml` and `inverter_faults.yaml`.
-They live outside the integration's folder, HACS does not install them,
-and they need no code of the integration's: an owner adds them to any
-version that has the entity ids below.
+They live outside the integration's folder and HACS does not install
+them. The faults blueprint needs no code of the integration's: an owner
+adds it to any version that has the entity ids below. The report calls
+the action `renac_local.get_faults`, so it needs 0.3.0 or newer; a missing
+action stops a run, and `continue_on_error` does not cover it.
 
 - **Entities are found by the key at the end of their id**,
   `sensor.renac_inverter_<serial's last 3>_<key>` (`ask_entity_ids`), with
@@ -327,6 +358,10 @@ version that has the entity ids below.
   report is the period that ended at the last local midnight, weeks from
   Monday as HA's statistics count them; 00:10 by default, because HA
   writes an hour's statistics a few minutes after the hour.
+- **The report's faults** come from the fault log: one `get_faults` call
+  per report, for all its inverters and its period. Under each inverter
+  that raised any, the count, then each fault with how many times it was
+  raised, the most first.
 - **Faults come from the Faults sensor's state**: its fault names, `none`,
   or unavailable while its words are not read, so unavailable for N
   minutes is the lost connection. A change from unavailable to `none` says
@@ -445,6 +480,7 @@ the fake's port on 127.0.0.1, never a broadcast.
 | Groups | live 30 s, energy 5 min, settings 1 h, protection 24 h, identity daily; a failed group retried after 60 s; the words valid for three intervals |
 | Live mode | live 5 s, energy 60 s, auto-off 1 min |
 | Dashboard | phase sections off |
+| Fault log | entries kept a year, at most 10,000; saved 10 s after a change |
 | Blueprints | report at 00:10, day, week and month on; faults: cleared and connection lost on, 10 min; topic 0 |
 | Cloud | retries 5, 10, 30, then 60 s; 5 s after a drop |
 | Relay battery | every 5 min, request timeout 10 s |

@@ -153,5 +153,8 @@
         "state": { "on": "mdi:eye-outline" }
       }
     }
+  },
+  "services": {
+    "get_faults": { "service": "mdi:alert-circle-outline" }
   }
 }

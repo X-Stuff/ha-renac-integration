@@ -22,6 +22,11 @@ blueprint:
     When the phase sections of the Renac dashboard are on, the sum of the
     three phases (Home Assistant's estimate) is shown in brackets after the
     import and the export.
+
+
+    When an inverter raised faults in that time, the report lists them, with
+    how many times each, from the fault log of the integration. It needs
+    Renac local 0.3.0 or newer.
   domain: automation
   source_url: https://github.com/X-Stuff/ha-renac-integration/blob/main/blueprints/automation/renac_local/energy_report.yaml
   homeassistant:
@@ -98,7 +103,7 @@ variables:
   daily: !input daily
   weekly: !input weekly
   monthly: !input monthly
-  # Each inverter: its name and the entity ids of its counters, found by the key at the end of the id
+  # Each inverter: its device, its name and the entity ids of its counters, found by the key at the end of the id
   # (sensor.renac_inverter_<the serial's last 3 digits>_<key>, `_2` added by HA when an id is taken). Only entities
   # with a state count: the phase counters have one while the dashboard's phase sections are on, and an inverter
   # whose entry is disabled has none.
@@ -110,6 +115,7 @@ variables:
     {%- for device in integration_entities('renac_local') | map('device_id') | reject('none') | unique | list -%}
       {%- set ids = device_entities(device) | select('match', 'sensor\\.') | expand | map(attribute='entity_id') | list -%}
       {%- set inverter = {
+        'device': device,
         'name': device_attr(device, 'name_by_user') or device_attr(device, 'name'),
         'grid_import_energy': find(ids, 'grid_import_energy'),
         'grid_export_energy': find(ids, 'grid_export_energy'),
@@ -164,7 +170,15 @@ actions:
             units:
               energy: kWh
           response_variable: stats
-        # Telegram's legacy Markdown: the names are escaped and kept out of the bold parts.
+        # The faults each inverter raised in the period, by its device: {device: {'faults': [{'time', 'fault'}]}}.
+        - action: renac_local.get_faults
+          data:
+            device_id: "{{ inverters | map(attribute='device') | list }}"
+            start: "{{ repeat.item.start }}"
+            end: "{{ repeat.item.end }}"
+          response_variable: faults
+        # Telegram's legacy Markdown: the names are escaped and kept out of the bold parts. The faults by how many
+        # times each was raised, the most first.
         - variables:
             message: |-
               {%- macro esc(text) -%}
@@ -201,6 +215,17 @@ actions:
               {{ line('⬆️ Exported to grid', inverter.grid_export_energy, inverter.grid_export_energy_phases) }}
               {{ line('☀️ PV yield', inverter.pv_energy) }}
               {{ line('🔋 Battery charged', inverter.charge_energy) }}
+                {%- set raised = faults.get(inverter.device, {}).get('faults', []) | map(attribute='fault') | list -%}
+                {%- if raised %}
+              ⚠️ Faults: {{ raised | count }}
+                  {%- set ns = namespace(rows=[]) -%}
+                  {%- for name in raised | unique -%}
+                    {%- set ns.rows = ns.rows + [{'name': name, 'count': raised | select('eq', name) | list | count}] -%}
+                  {%- endfor -%}
+                  {%- for row in ns.rows | sort(attribute='count', reverse=true) %}
+                 • {{ esc(row.name) }} × {{ row.count }}
+                  {%- endfor -%}
+                {%- endif -%}
               {%- endfor -%}
         # The topic only when one is set: Telegram takes no topic 0.
         - action: telegram_bot.send_message

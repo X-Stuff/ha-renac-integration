@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import timedelta
+from typing import Any
 
 import pytest
 from homeassistant.components import persistent_notification
@@ -13,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.renac_local import issues
@@ -20,6 +23,7 @@ from custom_components.renac_local.const import CONF_CLOUD_HOST, CONF_CLOUD_PORT
 from custom_components.renac_local.inverter_device import InverterDevice
 from custom_components.renac_local.renac_protocol import CloudWrite
 from custom_components.renac_local.renac_protocol.poller import Source
+from custom_components.renac_local.renac_protocol.registers import fault_names
 from tests.ha.common import entry, free_port, groups_shown, set_up, state_of, wait_until
 from tests.mocks.mock_cloud import OUTSIDE_CLOCK_WRITE, MockCloud
 from tests.mocks.mock_hf_lpt270 import FakeModule, Identity, SimulatedInverter, TcpModule, initial_words
@@ -201,3 +205,42 @@ async def test_cloud_writes_are_events_and_the_blocked_ones_add_up_in_one_notifi
         assert "21016 x1 = 3" in shown[notification_id] and "20007" not in shown[notification_id]
     finally:
         remove()
+
+
+async def test_the_fault_log_counts_a_fault_on_over_a_reload_once_and_the_action_gives_it(
+    hass: HomeAssistant, socket_enabled: None, identity: Identity
+) -> None:
+    words = initial_words(identity)
+    # Fault word 1, bits 0 and 2.
+    words[11060] = 0b101
+    relay = MockRelay(words, latency_s=0.005)
+    await relay.start()
+    try:
+        config = entry(client=relay.port, serial=identity.inverter_serial)
+        device = await set_up(hass, config)
+        await wait_until(lambda: groups_shown(device))
+        raised = fault_names(device.data)
+        times = [entry.time for entry in device.fault_log.log.entries]
+        assert len(raised) == len(times) == 2
+        # Kept at the unload, loaded at the setup: the faults still on are not raised again.
+        assert await hass.config_entries.async_reload(config.entry_id)
+        await hass.async_block_till_done()
+        await wait_until(lambda: groups_shown(config.runtime_data))
+
+        registered = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, config.entry_id), config.entry_id)
+        assert registered is not None
+
+        async def get_faults(**data: Any) -> dict[str, Any]:
+            response = await hass.services.async_call(DOMAIN, "get_faults", data, blocking=True, return_response=True)
+            assert response is not None
+            return response[registered.id]
+
+        logged = await get_faults(device_id=registered.id)
+        assert [item["fault"] for item in logged["faults"]] == raised and logged["active"] == sorted(raised)
+        assert [dt_util.parse_datetime(item["time"]) for item in logged["faults"]] == times
+        assert logged["name"] == identity.model
+        # Every inverter without a device; none raised from a minute on.
+        later = (dt_util.now() + timedelta(minutes=1)).isoformat()
+        assert await get_faults(start=later) == {**logged, "faults": []}
+    finally:
+        await relay.stop()

@@ -265,7 +265,7 @@
               "phase_sections": "A section for each phase"
             },
             "data_description": {
-              "phase_sections": "Under the other sections, one section for each phase:\n- a graph of the house, grid meter and inverter power of the phase,\n- the grid export and import of the phase today.\nHome Assistant estimates the export and import of each phase from the meter power of the phase. The more often it reads the live data, the closer the estimate is.\nOn: the entities these sections show are turned on. Off: they are turned off."
+              "phase_sections": "Under the other sections, one section for each phase:\n- a graph of the house, grid meter, inverter and backup (EPS) power of the phase,\n- the grid export and import of the phase today.\nHome Assistant estimates the export and import of each phase from the meter power of the phase. The more often it reads the live data, the closer the estimate is.\nOn: the entities these sections show are turned on. Off: they are turned off."
             }
           },
           "advanced": {
@@ -481,6 +481,31 @@
           "enabled": "Enabled"
         }
       }
+    }
+  },
+  "services": {
+    "get_faults": {
+      "name": "Get faults",
+      "description": "Gives the faults each inverter raised, with the time of each, from the fault log Home Assistant keeps for a year. A fault that stays on is in it once. Sends nothing to the inverter.",
+      "fields": {
+        "device_id": {
+          "name": "Inverters",
+          "description": "The inverters to ask. Leave it empty for every inverter."
+        },
+        "start": {
+          "name": "From",
+          "description": "Only the faults from this time. Leave it empty for all."
+        },
+        "end": {
+          "name": "Until",
+          "description": "Only the faults before this time. Leave it empty for all."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_fault_log": {
+      "message": "These devices are not Renac inverters that are set up: {devices}."
     }
   }
 }

@@ -16,7 +16,8 @@ editor, ends that: the dashboard is theirs, until Rebuild in the Configure menu 
 entry's removal takes the sidebar item with it, and deletes the stored views when they are the integration's; edited
 ones stay for the next setup.
 
-The phase sections, turned on or off in an entry's settings, turn the entities they show on or off in the registry.
+The phase sections, turned on or off in an entry's settings, turn the entities they show on or off in the registry;
+while they are on, the entry's setup turns on those the integration turned off.
 """
 
 from __future__ import annotations
@@ -76,16 +77,35 @@ def inverters_in_registry(hass: HomeAssistant) -> list[InverterEntities]:
     return sorted(found, key=lambda inverter: inverter.name)
 
 
+def phase_entities(registry: er.EntityRegistry, entry_id: str) -> list[er.RegistryEntry]:
+    """The registered entities the entry's phase sections show."""
+    found = []
+    for key in sorted(PHASE_SECTION_KEYS):
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_{key}")
+        registered = registry.async_get(entity_id) if entity_id is not None else None
+        if registered is not None:
+            found.append(registered)
+    return found
+
+
 @callback
 def enable_phase_entities(hass: HomeAssistant, entry_id: str, enabled: bool) -> None:
     """The entities the entry's phase sections show, enabled or disabled in the registry: the phase sections turned
     on or off. One not registered yet takes it from its default (sensor.py)."""
     registry = er.async_get(hass)
-    for key in sorted(PHASE_SECTION_KEYS):
-        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_{key}")
-        registered = registry.async_get(entity_id) if entity_id is not None else None
-        if registered is not None and (registered.disabled_by is None) is not enabled:
+    for registered in phase_entities(registry, entry_id):
+        if (registered.disabled_by is None) is not enabled:
             registry.async_update_entity(registered.entity_id, disabled_by=None if enabled else er.RegistryEntryDisabler.INTEGRATION)
+
+
+@callback
+def enable_phase_entities_turned_off(hass: HomeAssistant, entry_id: str) -> None:
+    """The entities the entry's phase sections show that the integration turned off, enabled: with the phase sections
+    on, one a newer version added to them was registered disabled. One the user turned off stays off."""
+    registry = er.async_get(hass)
+    for registered in phase_entities(registry, entry_id):
+        if registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            registry.async_update_entity(registered.entity_id, disabled_by=None)
 
 
 class RenacDashboard:

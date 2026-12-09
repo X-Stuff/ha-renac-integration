@@ -29,7 +29,7 @@ from homeassistant.util import slugify
 from .const import BINARY_KEYS, DEVICE_KEYS
 from .dashboard_views import PHASE_EXPORT, PHASE_IMPORT, PHASE_SECTION_KEYS
 from .entity import RegisterEntity, RenacEntity, add_when_serial_known, registers_shown
-from .inverter_device import InverterDevice, RenacConfigEntry
+from .inverter_device import FAULT_KEYS, InverterDevice, RenacConfigEntry
 from .relay_battery import RelayBattery
 from .renac_protocol import REGISTERS_BY_KEY, Kind, Register, Source
 from .renac_protocol.energy_counter import EnergyCounter
@@ -222,11 +222,10 @@ class FaultsSensor(RenacEntity, SensorEntity):
 
     def __init__(self, device: InverterDevice) -> None:
         super().__init__(device, "faults", "Faults", diagnostic=True)
-        self.fault_keys = [register.key for register in REGISTERS_BY_KEY.values() if register.address in FAULT_WORD_ADDRESSES]
 
     @property
     def available(self) -> bool:
-        return super().available and all(key in self.readings for key in self.fault_keys)
+        return super().available and all(key in self.readings for key in FAULT_KEYS)
 
     @property
     def native_value(self) -> str:
@@ -235,7 +234,7 @@ class FaultsSensor(RenacEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         readings = self.readings
-        return {key: f"{readings[key].words[0]:04x}" for key in self.fault_keys if key in readings and readings[key].words[0]}
+        return {key: f"{readings[key].words[0]:04x}" for key in FAULT_KEYS if key in readings and readings[key].words[0]}
 
 
 class ClockSensor(RenacEntity, SensorEntity):

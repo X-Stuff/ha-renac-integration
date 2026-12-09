@@ -148,23 +148,28 @@ def decode_block(block: Block, registers: Iterable[Register]) -> dict[str, Readi
 FAULT_WORD_ADDRESSES = range(11060, 11076)
 
 
-def fault_summary(readings: Mapping[str, Reading]) -> tuple[str, str]:
-    """The fault words among the readings as one text: the set bits by name, `fault N bit M` for a bit without one,
-    `none` when every word is clear; and the non-zero words as `address=hex`."""
+def fault_names(readings: Mapping[str, Reading]) -> list[str]:
+    """The set bits of the fault words among the readings, by name; `fault N bit M` for a bit without one."""
     names = []
-    words = []
     for reading in readings.values():
         register = reading.register
         word = reading.words[0]
-        if register.address not in FAULT_WORD_ADDRESSES or word == 0:
+        if register.address not in FAULT_WORD_ADDRESSES:
             continue
         number = register.address - FAULT_WORD_ADDRESSES.start + 1
         for bit in range(16):
             if word & (1 << bit):
                 name = register.bit_names[bit] if register.bit_names and bit < len(register.bit_names) else ""
                 names.append(name or f"fault {number} bit {bit}")
-        words.append(f"{register.address}={word:04x}")
-    return ", ".join(names) or "none", " ".join(words)
+    return names
+
+
+def fault_summary(readings: Mapping[str, Reading]) -> tuple[str, str]:
+    """The fault words among the readings as one text: the set bits by name (fault_names), `none` when every word is
+    clear; and the non-zero words as `address=hex`."""
+    faults = [reading for reading in readings.values() if reading.register.address in FAULT_WORD_ADDRESSES and reading.words[0]]
+    words = [f"{reading.register.address}={reading.words[0]:04x}" for reading in faults]
+    return ", ".join(fault_names(readings)) or "none", " ".join(words)
 
 
 # The inverter's clock, six registers from 20001, shown as one.

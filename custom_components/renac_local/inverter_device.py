@@ -11,7 +11,8 @@ known, while its title is the one the integration gave last. A cloud write outsi
 a blocked one is also a line in the entry's notification, which lists every blocked write since it was last dismissed.
 While the inverter has never answered, a Repairs issue says why (issues.py). Live mode (PLAN §6.6), from its switch:
 the poller's live intervals and, in client mode, the connection held; it turns itself off after the settings' auto-off.
-The w2b relay's battery, when TCP polling's address is one (relay_battery.py), is read apart from the inverter.
+The w2b relay's battery, when TCP polling's address is one (relay_battery.py), is read apart from the inverter. The
+faults read go into the entry's fault log (fault_log_store.py), each time all sixteen fault words have been read.
 """
 
 from __future__ import annotations
@@ -44,16 +45,31 @@ from .const import (
     DOMAIN,
     EVENT_CLOUD_WRITE,
 )
+from .fault_log_store import FaultLogStore
 from .issues import NoAnswerIssue
 from .relay_battery import RelayBattery
-from .renac_protocol import ChannelError, ClientSettings, CloudAddress, CloudSettings, CloudWrite, Inverter, Poller, Reading, ServerSettings
+from .renac_protocol import (
+    ALL_REGISTERS,
+    ChannelError,
+    ClientSettings,
+    CloudAddress,
+    CloudSettings,
+    CloudWrite,
+    Inverter,
+    Poller,
+    Reading,
+    ServerSettings,
+)
 from .renac_protocol.const import CLOUD_PORT, DEFAULT_BIND, DEFAULT_DNS_SERVER, DEFAULT_SERVER_PORT
+from .renac_protocol.registers import FAULT_WORD_ADDRESSES, fault_names
 from .settings import CLIENT, CLOUD, SERVER, Settings, ways_on
 
 LOGGER = logging.getLogger(__name__)
 
 # The most blocked cloud writes the notification lists; the earlier ones are counted, each one is in the log.
 LISTED_WRITES = 100
+# The sixteen fault words' keys: the faults are known once all of them have been read.
+FAULT_KEYS = tuple(register.key for register in ALL_REGISTERS if register.address in FAULT_WORD_ADDRESSES)
 
 
 type RenacConfigEntry = ConfigEntry[InverterDevice]
@@ -120,14 +136,16 @@ class InverterDevice(DataUpdateCoordinator[dict[str, Reading]]):
         self._writes_left_out = 0
         self._notification_id = f"{DOMAIN}_{entry.entry_id}_cloud_writes"
         self.no_answer = NoAnswerIssue(hass, entry.entry_id, entry.title, poller, inverter)
+        self.fault_log = FaultLogStore(hass, entry.entry_id)
         poller.on_update = self._on_poller_update
         poller.on_serial_learned = self._on_serial_learned
         poller.on_cloud_write = self._on_cloud_write
 
     async def start(self) -> None:
-        """Registers the device and starts the poller. Raises ConfigEntryNotReady when the server's port cannot be
-        opened."""
+        """Registers the device, loads the fault log and starts the poller. Raises ConfigEntryNotReady when the
+        server's port cannot be opened."""
         self._update_device()
+        await self.fault_log.load()
         try:
             await self.poller.start()
         except ChannelError as error:
@@ -162,9 +180,12 @@ class InverterDevice(DataUpdateCoordinator[dict[str, Reading]]):
 
     @callback
     def _on_poller_update(self) -> None:
+        readings = self.inverter.readings()
         self._update_device()
         self._update_title()
-        self.async_set_updated_data(self.inverter.readings())
+        if all(key in readings for key in FAULT_KEYS):
+            self.fault_log.update(fault_names(readings))
+        self.async_set_updated_data(readings)
         self.no_answer.update()
 
     @callback
@@ -256,3 +277,4 @@ class InverterDevice(DataUpdateCoordinator[dict[str, Reading]]):
             self._live_off_timer()
             self._live_off_timer = None
         await self.poller.stop()
+        await self.fault_log.save()

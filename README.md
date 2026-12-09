@@ -147,8 +147,8 @@ else it reads, in lists.
 **A section for each phase.** Configure, Settings, Renac dashboard, "A
 section for each phase" adds one section per phase, under the others:
 
-- a graph of the house, grid meter and inverter power of the phase,
-  today;
+- a graph of the house, grid meter, inverter and backup (EPS) power of
+  the phase, today; the backup power stays at 0 while the grid is there;
 - **≈ L1 Export** and **≈ L1 Import**: the grid export and import of the
   phase today;
 - the values of the phase, which the Inverter list then leaves out.
@@ -171,6 +171,31 @@ entity you turn on appears in its list. You can edit it like any
 dashboard; from your first change on, the integration leaves it alone.
 Configure, **Rebuild the Renac dashboard** builds it again, replacing
 your changes.
+
+**The fault log.** Home Assistant writes down each fault the inverter
+raises, with its time, and keeps it for a year. A fault that stays on is
+written once; a fault that goes and comes back is written again. The
+energy report below shows the faults of its day, week or month. The
+action **Renac local: Get faults** gives them too: Developer tools,
+Actions.
+
+```yaml
+action: renac_local.get_faults
+data:
+  start: "2026-12-01 00:00:00"
+```
+
+The answer, for each inverter by its device ID: its name, the faults on
+now, and the faults raised since `start` (`end` sets the other limit):
+
+```yaml
+4173c6ec431406d63717e03ad2f56e3a:
+  name: N3-HV-5.0
+  active: []
+  faults:
+    - time: "2026-12-08T14:03:12+02:00"
+      fault: MainsLost
+```
 
 ## Messages to Telegram
 
@@ -209,6 +234,9 @@ their energy counters are found by themselves.
 ⬆️ Exported to grid: 0.2 (1.5) kWh
 ☀️ PV yield: 9.8 kWh
 🔋 Battery charged: 4.1 kWh
+⚠️ Faults: 3
+   • MainsLost × 2
+   • GridVoltFault × 1
 ```
 
 - The day report every day, for yesterday; the week report on Mondays,
@@ -219,6 +247,9 @@ their energy counters are found by themselves.
   purge does not cut the month short.
 - In brackets: the sum of the three phases, Home Assistant's estimate.
   Shown while the dashboard's phase sections are on.
+- Faults: the faults raised in that time, from the fault log, and how
+  many times each. Only when there were any. The report needs Renac local
+  0.3.0 or newer: update the integration first, then the blueprint.
 - With more than one inverter, one block per inverter, under its name.
 - The automation's three dots, **Run actions**, sends the day report at
   once: a quick test.
@@ -293,6 +324,7 @@ cloud. If you used the cloud relay: Configure, Set the cloud URL, back
 to Renac's cloud, `germany.le-pv.com:20145`, then remove the inverter.
 After a removal Home Assistant reads the module's setting once more and
 warns you with a notification when it still points somewhere else.
+Removing an inverter also deletes its fault log.
 
 ## Good to know
 

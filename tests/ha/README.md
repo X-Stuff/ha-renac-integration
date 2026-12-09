@@ -123,7 +123,10 @@ again (`tools/set_sockb.py`, below).
   send step fails, and the automation's trace still shows the message.
   - The report: its ⋮ → Run actions sends yesterday's day report. The
     mocks' counters jump at every start of a mock, which HA counts as a
-    reset, so the numbers are large.
+    reset, so the numbers are large. The mocks raise no faults, so the
+    report has no faults lines, and Developer tools → Actions,
+    **Renac local: Get faults**, answers each inverter with an empty
+    list; the glue tests check the fault log with fault bits set.
   - The faults: Developer tools → States, set
     `sensor.renac_inverter_064_faults` to `MainsLost`: the fault message,
     then "cleared" at the next read. Set

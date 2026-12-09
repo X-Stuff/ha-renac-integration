@@ -10,11 +10,11 @@ reasons, [DESIGN.md](DESIGN.md).
 ```
 custom_components/renac_local/    the integration: manifest, config flow, the inverter device, entities and their
                                   icons, the Repairs issue and its fix, the removal's check, the Renac dashboard
-                                  and its views
+                                  and its views, the fault log's storage and the action get_faults
   renac_protocol/                 the standalone core in small blocks: the frames and the framer, the channel, the
                                   connection and the listener, the poll groups and the register table, the inverter,
                                   the handshake, the DNS client, the cloud session, and the poller that runs them;
-                                  the module's AT session; the energy counter
+                                  the module's AT session; the energy counter; the fault log
 tools/                            relay_client.py (client mode), cloud_relay.py (server mode) and set_sockb.py (the
                                   module's socket B), the command-line tools
 blueprints/automation/renac_local/
