@@ -1,0 +1,209 @@
+blueprint:
+  name: Renac energy report
+  description: >-
+    Sends the energy statistics of your Renac inverters to Telegram:
+    for the day, the week and the month.
+
+
+    Each report is for the time that ended at the last midnight:
+
+    - the day report, every day, for yesterday;
+
+    - the week report, on Mondays, for last week (Monday to Sunday);
+
+    - the month report, on the 1st, for last month.
+
+
+    The numbers come from Home Assistant's statistics of the inverter's
+    energy counters. The inverters and their counters are found by
+    themselves: you only choose the chats.
+
+
+    When the phase sections of the Renac dashboard are on, the sum of the
+    three phases (Home Assistant's estimate) is shown in brackets after the
+    import and the export.
+  domain: automation
+  source_url: https://github.com/X-Stuff/ha-renac-integration/blob/main/blueprints/automation/renac_local/energy_report.yaml
+  homeassistant:
+    min_version: 2026.9.0
+  input:
+    chats:
+      name: Telegram chats
+      description: >-
+        The chats to send the reports to. Add the Telegram bot integration
+        and a chat to it first.
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: telegram_bot
+          multiple: true
+    topic:
+      name: Topic ID
+      description: >-
+        For a group with topics: the topic to send to. Its ID is the middle
+        number in the link to a message of the topic: in
+        https://t.me/c/1234567890/42/105 it is 42. Keep 0 for the General
+        topic, or for a chat without topics.
+
+
+        The topic is used for every chat above. A chat without this topic
+        gets no message, and the reports after it are not sent. To send to a
+        private chat and to a group topic, make two automations from this
+        blueprint: one for each chat.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 2147483647
+          step: 1
+          mode: box
+    daily:
+      name: Day report
+      description: Every day, for yesterday.
+      default: true
+      selector:
+        boolean:
+    weekly:
+      name: Week report
+      description: On Mondays, for last week (Monday to Sunday).
+      default: true
+      selector:
+        boolean:
+    monthly:
+      name: Month report
+      description: On the 1st, for last month.
+      default: true
+      selector:
+        boolean:
+    send_at:
+      name: Send at
+      description: >-
+        When to send the reports. Keep it at least 5 minutes after midnight:
+        Home Assistant writes the statistics of the last hour a few minutes
+        after the hour.
+      default: "00:10:00"
+      selector:
+        time:
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input send_at
+
+variables:
+  chats: !input chats
+  topic: !input topic
+  daily: !input daily
+  weekly: !input weekly
+  monthly: !input monthly
+  # Each inverter: its name and the entity ids of its counters, found by the key at the end of the id
+  # (sensor.renac_inverter_<the serial's last 3 digits>_<key>, `_2` added by HA when an id is taken). Only entities
+  # with a state count: the phase counters have one while the dashboard's phase sections are on, and an inverter
+  # whose entry is disabled has none.
+  inverters: >-
+    {%- macro find(ids, key) -%}
+      {{- ids | select('search', '_' ~ key ~ '(_\\d+)?$') | first | default('') -}}
+    {%- endmacro -%}
+    {%- set ns = namespace(found=[]) -%}
+    {%- for device in integration_entities('renac_local') | map('device_id') | reject('none') | unique | list -%}
+      {%- set ids = device_entities(device) | select('match', 'sensor\\.') | expand | map(attribute='entity_id') | list -%}
+      {%- set inverter = {
+        'name': device_attr(device, 'name_by_user') or device_attr(device, 'name'),
+        'grid_import_energy': find(ids, 'grid_import_energy'),
+        'grid_export_energy': find(ids, 'grid_export_energy'),
+        'pv_energy': find(ids, 'pv_energy'),
+        'charge_energy': find(ids, 'charge_energy'),
+        'grid_import_energy_phases': ids | select('search', '_grid_import_energy_l[123](_\\d+)?$') | list,
+        'grid_export_energy_phases': ids | select('search', '_grid_export_energy_l[123](_\\d+)?$') | list,
+      } -%}
+      {%- if inverter.grid_import_energy or inverter.grid_export_energy or inverter.pv_energy or inverter.charge_energy -%}
+        {%- set ns.found = ns.found + [inverter] -%}
+      {%- endif -%}
+    {%- endfor -%}
+    {{ ns.found | sort(attribute='name') }}
+  statistic_ids: >-
+    {%- set ns = namespace(ids=[]) -%}
+    {%- for inverter in inverters -%}
+      {%- set ns.ids = ns.ids
+        + [inverter.grid_import_energy, inverter.grid_export_energy, inverter.pv_energy, inverter.charge_energy]
+        + inverter.grid_import_energy_phases + inverter.grid_export_energy_phases -%}
+    {%- endfor -%}
+    {{ ns.ids | select | list }}
+  # The reports due now, each for the period that ended at the last midnight.
+  reports: >-
+    {%- set end = today_at() -%}
+    {%- set day = end - timedelta(days=1) -%}
+    {%- set ns = namespace(due=[]) -%}
+    {%- if daily -%}
+      {%- set ns.due = ns.due + [{'period': 'day', 'start': day.isoformat(), 'end': end.isoformat()}] -%}
+    {%- endif -%}
+    {%- if weekly and end.weekday() == 0 -%}
+      {%- set ns.due = ns.due + [{'period': 'week', 'start': (end - timedelta(days=7)).isoformat(), 'end': end.isoformat()}] -%}
+    {%- endif -%}
+    {%- if monthly and end.day == 1 -%}
+      {%- set ns.due = ns.due + [{'period': 'month', 'start': day.replace(day=1).isoformat(), 'end': end.isoformat()}] -%}
+    {%- endif -%}
+    {{ ns.due }}
+
+actions:
+  - condition: template
+    value_template: "{{ inverters | count > 0 and reports | count > 0 }}"
+  - repeat:
+      for_each: "{{ reports }}"
+      sequence:
+        - action: recorder.get_statistics
+          data:
+            statistic_ids: "{{ statistic_ids }}"
+            start_time: "{{ repeat.item.start }}"
+            end_time: "{{ repeat.item.end }}"
+            period: "{{ repeat.item.period }}"
+            types:
+              - change
+            units:
+              energy: kWh
+          response_variable: stats
+        # Telegram's legacy Markdown: the names are escaped and kept out of the bold parts.
+        - variables:
+            message: |-
+              {%- macro esc(text) -%}
+                {{- text | string | replace('_', '\\_') | replace('*', '\\*') | replace('`', '\\`') | replace('[', '\\[') -}}
+              {%- endmacro -%}
+              {%- macro total(ids) -%}
+                {%- set ns = namespace(values=[]) -%}
+                {%- for id in ids -%}
+                  {%- set ns.values = ns.values + (stats.statistics.get(id, []) | map(attribute='change') | reject('none') | list) -%}
+                {%- endfor -%}
+                {{- '%.1f' | format(ns.values | sum) if ns.values else '' -}}
+              {%- endmacro -%}
+              {%- macro line(text, id, phases=[]) -%}
+                {%- set phase_sum = total(phases) -%}
+                {{- text }}: {{ total([id]) or '—' }}{{ ' (' ~ phase_sum ~ ')' if phase_sum else '' }} kWh
+              {%- endmacro -%}
+              {%- set start = as_datetime(repeat.item.start) -%}
+              {%- set last = as_datetime(repeat.item.end) - timedelta(days=1) -%}
+              {%- if repeat.item.period == 'day' -%}
+                {%- set label = 'day ' ~ start.day ~ ' ' ~ start.strftime('%b %Y') -%}
+              {%- elif repeat.item.period == 'week' -%}
+                {%- set label = 'week ' ~ start.day ~ ' ' ~ start.strftime('%b') ~ (' ' ~ start.year if start.year != last.year else '')
+                  ~ ' – ' ~ last.day ~ ' ' ~ last.strftime('%b %Y') -%}
+              {%- else -%}
+                {%- set label = 'month ' ~ start.strftime('%B %Y') -%}
+              {%- endif -%}
+              📊 *Energy statistics for {{ label }}*
+              {%- for inverter in inverters -%}
+                {%- if inverters | count > 1 %}
+
+              🏠 {{ esc(inverter.name) }}
+                {%- endif %}
+              {{ line('⬇️ Imported from grid', inverter.grid_import_energy, inverter.grid_import_energy_phases) }}
+              {{ line('⬆️ Exported to grid', inverter.grid_export_energy, inverter.grid_export_energy_phases) }}
+              {{ line('☀️ PV yield', inverter.pv_energy) }}
+              {{ line('🔋 Battery charged', inverter.charge_energy) }}
+              {%- endfor -%}
+        # The topic only when one is set: Telegram takes no topic 0.
+        - action: telegram_bot.send_message
+          data: >-
+            {%- set data = {'entity_id': chats, 'message': message, 'parse_mode': 'markdown'} -%}
+            {{ dict(data, message_thread_id=topic | int) if topic | int > 0 else data }}

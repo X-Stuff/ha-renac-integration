@@ -298,6 +298,56 @@ the options flow before the save; HA reloads the entry once more 30 s
 after an entity is enabled, its own rule. An entity registered later
 takes it from its default, which follows the setting.
 
+## The blueprints
+
+`blueprints/automation/renac_local/` holds two automation blueprints that
+send messages to Telegram: `energy_report.yaml` and `inverter_faults.yaml`.
+They live outside the integration's folder, HACS does not install them,
+and they need no code of the integration's: an owner adds them to any
+version that has the entity ids below.
+
+- **Entities are found by the key at the end of their id**,
+  `sensor.renac_inverter_<serial's last 3>_<key>` (`ask_entity_ids`), with
+  HA's `_2` for a taken id allowed, among the entities of the
+  integration's devices. Templates cannot read a unique id or a
+  translation key, so the id is the one handle; an id the user renamed is
+  not found. Only entities with a state count: a disabled entry's have
+  none, and the phase counters have one while the phase sections are on,
+  which is how the report follows that setting without reading it.
+- **Triggers need their entity ids when the automation loads**, so the
+  faults blueprint has the Faults sensors picked; the report runs on a
+  time trigger and finds everything at run time, so it asks only for the
+  chats.
+- **The report reads HA's long-term statistics**, `recorder.get_statistics`
+  with `change` per `day`, `week` or `month` of the lifetime counters
+  (PV, battery charge, grid export and import) and of the phase counters.
+  Long-term statistics are hourly and never purged, so a month works with
+  any recorder purge. Not the inverter's `… today` counters: they reset by
+  the inverter's clock, and one read at 23:59 misses the last minute. Each
+  report is the period that ended at the last local midnight, weeks from
+  Monday as HA's statistics count them; 00:10 by default, because HA
+  writes an hour's statistics a few minutes after the hour.
+- **Faults come from the Faults sensor's state**: its fault names, `none`,
+  or unavailable while its words are not read, so unavailable for N
+  minutes is the lost connection. A change from unavailable to `none` says
+  nothing; one to a fault is sent, so a fault still there after a restart
+  or a reconnect is sent again. A template trigger over the picked
+  sensors' devices catches the inverter state Fault or Permanent while the
+  Faults sensor shows `none`.
+- **Telegram** through `telegram_bot.send_message` with `parse_mode:
+  markdown`, Telegram's legacy Markdown, set on every message so the
+  bot's own default does not matter: a wrong parse mode fails the send.
+  Names are escaped (`_`, `*`, `` ` ``, `[`) and kept out of the bold parts. The
+  topic is `message_thread_id`, left out at 0 (Telegram takes no topic 0),
+  which is why the action's `data` is one template. HA sends to each chat
+  and raises after the last one when any failed, which ends the run: a
+  chat without the topic would stop the reports after it, hence one
+  automation per chat when only some have topics.
+- **Changing a blueprint:** a re-import overwrites the file and reloads
+  the automations made from it. A new input needs a default, or every
+  automation made before fails with a missing input; an input is not
+  renamed for the same reason.
+
 ## The setup flow
 
 HA's flow forms have editable fields and one button, and a flow has no way
@@ -395,5 +445,6 @@ the fake's port on 127.0.0.1, never a broadcast.
 | Groups | live 30 s, energy 5 min, settings 1 h, protection 24 h, identity daily; a failed group retried after 60 s; the words valid for three intervals |
 | Live mode | live 5 s, energy 60 s, auto-off 1 min |
 | Dashboard | phase sections off |
+| Blueprints | report at 00:10, day, week and month on; faults: cleared and connection lost on, 10 min; topic 0 |
 | Cloud | retries 5, 10, 30, then 60 s; 5 s after a drop |
 | Relay battery | every 5 min, request timeout 10 s |

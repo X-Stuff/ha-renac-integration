@@ -172,6 +172,80 @@ dashboard; from your first change on, the integration leaves it alone.
 Configure, **Rebuild the Renac dashboard** builds it again, replacing
 your changes.
 
+## Messages to Telegram
+
+Two automation blueprints send the inverter's news to Telegram:
+
+- **Renac energy report:** the energy of the day, the week and the month
+  that just ended.
+- **Renac inverter faults:** a message at once when the inverter reports
+  a fault, and optionally when the fault is gone and when Home Assistant
+  gets no data from the inverter.
+
+[![Import the Renac energy report blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FX-Stuff%2Fha-renac-integration%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Frenac_local%2Fenergy_report.yaml)
+Renac energy report
+
+[![Import the Renac inverter faults blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FX-Stuff%2Fha-renac-integration%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Frenac_local%2Finverter_faults.yaml)
+Renac inverter faults
+
+**First, Telegram.** Settings, Devices & services, Add integration,
+**Telegram bot**. Broadcast is enough: it only sends. Then the bot's
+**Add chat** with your chat, or with a group, whose ID starts with `-100`.
+
+**Install.** The buttons above import a blueprint into your Home
+Assistant. Or: Settings, Automations & scenes, Blueprints, Import
+blueprint, with the link of the file on GitHub. Or copy the folder
+`blueprints/automation/renac_local` of this repository into
+`/config/blueprints/automation/`. Then click the blueprint in the
+Blueprints list, fill in its inputs and Save. HACS does not install the
+blueprints.
+
+**The energy report.** You choose only the chats; the inverters and
+their energy counters are found by themselves.
+
+```
+📊 Energy statistics for day 8 Dec 2026
+⬇️ Imported from grid: 3.4 (3.9) kWh
+⬆️ Exported to grid: 0.2 (1.5) kWh
+☀️ PV yield: 9.8 kWh
+🔋 Battery charged: 4.1 kWh
+```
+
+- The day report every day, for yesterday; the week report on Mondays,
+  for Monday to Sunday; the month report on the 1st, for last month. At
+  00:10 by default.
+- The numbers come from Home Assistant's long-term statistics of the
+  energy counters. Home Assistant keeps them forever, so the recorder's
+  purge does not cut the month short.
+- In brackets: the sum of the three phases, Home Assistant's estimate.
+  Shown while the dashboard's phase sections are on.
+- With more than one inverter, one block per inverter, under its name.
+- The automation's three dots, **Run actions**, sends the day report at
+  once: a quick test.
+
+**The fault messages.** Choose the **Faults** sensor of each inverter;
+its ID ends with `_faults`.
+
+- **A fault:** the names of the faults and the inverter state. Also when
+  the inverter state is Fault or Permanent without fault codes.
+- **Fault cleared:** when the faults are gone. Can be turned off.
+- **Connection lost:** no data from the inverter for some minutes, 10 by
+  default. Can be turned off.
+- After a restart of Home Assistant, or when the connection is back, a
+  fault that is still there is sent again.
+
+**Topics.** For a group with topics, **Topic ID** is the topic to send
+to: the middle number in the link to a message of the topic, `42` in
+`https://t.me/c/1234567890/42/105`. 0 is the General topic or a chat
+without topics. The topic is used for every chat of the automation, so
+for a private chat and a group topic make two automations from the same
+blueprint.
+
+**New versions.** Blueprints, the blueprint's three dots, **Re-import
+blueprint**: Home Assistant loads the new version and reloads the
+automations made from it; they keep their inputs. After copying the files
+yourself: Developer tools, YAML, reload Automations.
+
 ## Changing things later
 
 ![The gear opens the Configure menu, the three dots hold Reconfigure](docs/images/menus.png)

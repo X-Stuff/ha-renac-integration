@@ -17,6 +17,9 @@ custom_components/renac_local/    the integration: manifest, config flow, the in
                                   the module's AT session; the energy counter
 tools/                            relay_client.py (client mode), cloud_relay.py (server mode) and set_sockb.py (the
                                   module's socket B), the command-line tools
+blueprints/automation/renac_local/
+                                  the automation blueprints: the energy report and the fault messages to Telegram
+                                  (DESIGN.md, the blueprints)
 tests/                            pytest: core tests, mocks on 127.0.0.1, file tests
   ha/                             the Home Assistant glue's tests, their Docker image, a test HA instance
 fixtures/                         ha_config/, the test HA instance's configuration
@@ -79,7 +82,8 @@ integration, `fixtures/ha_config` its configuration, and the mocks around
 it on a Docker network of their own: the mock cloud and two inverters, each
 a fake module dialling the cloud, with its AT side and its link in place of
 Bluetooth, and a mock relay bridging to that link. How to run it and what
-to try: [tests/ha/README.md](../tests/ha/README.md).
+to try, the blueprints included: [tests/ha/README.md](../tests/ha/README.md).
+The blueprints have no automated tests; they are tried in that instance.
 
 On GitHub, `.github/workflows` runs Home Assistant's hassfest (the
 manifest, the strings and translations, the icons) and HACS's checks of

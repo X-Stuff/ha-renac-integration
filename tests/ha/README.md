@@ -112,6 +112,26 @@ again (`tools/set_sockb.py`, below).
   module 2's socket B, and with `172.31.250.10:20145 --module 172.31.250.32`
   points it at Home Assistant (`172.31.250.20:20146` points it back at the
   mock cloud). The module's log shows it moving.
+- **The blueprints:** copy them into the instance with
+  `docker compose -f tests/ha/compose.yaml cp blueprints/automation/renac_local homeassistant:/config/blueprints/automation/`,
+  then Settings → Automations & scenes → Blueprints and make an automation
+  from each; the configuration loads `automations.yaml`, where the UI saves
+  them. Their messages need a Telegram bot of your own: the Telegram bot
+  integration in **Broadcast** mode, which only sends (Polling and
+  Webhooks change how the bot gets its updates, which a bot another
+  program uses must not have), and a chat added to it. Without one the
+  send step fails, and the automation's trace still shows the message.
+  - The report: its ⋮ → Run actions sends yesterday's day report. The
+    mocks' counters jump at every start of a mock, which HA counts as a
+    reset, so the numbers are large.
+  - The faults: Developer tools → States, set
+    `sensor.renac_inverter_064_faults` to `MainsLost`: the fault message,
+    then "cleared" at the next read. Set
+    `sensor.renac_inverter_064_inverter_state` to `fault`: the inverter
+    state message. The relay away (above) for longer than the
+    automation's minutes: "connection lost"; back, nothing.
+  - After changing a blueprint, copy it again and reload the automations
+    (Developer tools → YAML).
 - **Diagnostics:** the device's ⋮ menu → Download diagnostics.
 - **Logs:** `docker compose -f tests/ha/compose.yaml logs -f homeassistant`,
   the integration at debug level, every frame; the same with a relay, a

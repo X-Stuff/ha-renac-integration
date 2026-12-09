@@ -1,0 +1,162 @@
+blueprint:
+  name: Renac inverter faults
+  description: >-
+    Sends a Telegram message at once when a Renac inverter reports a fault.
+    It can also send one when the fault is gone, and one when Home Assistant
+    gets no data from the inverter for some minutes.
+
+
+    Choose the Faults sensor of each inverter: its id ends with `_faults`,
+    for example `sensor.renac_inverter_123_faults`.
+
+
+    After a restart of Home Assistant, or when the connection is back, a fault
+    that is still there is sent again.
+  domain: automation
+  source_url: https://github.com/X-Stuff/ha-renac-integration/blob/main/blueprints/automation/renac_local/inverter_faults.yaml
+  homeassistant:
+    min_version: 2026.9.0
+  input:
+    faults:
+      name: Faults sensors
+      description: The Faults sensor of each inverter. Its id ends with `_faults`.
+      selector:
+        entity:
+          filter:
+            - integration: renac_local
+              domain: sensor
+          multiple: true
+    chats:
+      name: Telegram chats
+      description: >-
+        The chats to send the messages to. Add the Telegram bot integration
+        and a chat to it first.
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: telegram_bot
+          multiple: true
+    topic:
+      name: Topic ID
+      description: >-
+        For a group with topics: the topic to send to. Its ID is the middle
+        number in the link to a message of the topic: in
+        https://t.me/c/1234567890/42/105 it is 42. Keep 0 for the General
+        topic, or for a chat without topics.
+
+
+        The topic is used for every chat above. A chat without this topic
+        gets no message. To send to a private chat and to a group topic, make
+        two automations from this blueprint: one for each chat.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 2147483647
+          step: 1
+          mode: box
+    cleared:
+      name: Fault cleared
+      description: Send a message when the fault is gone.
+      default: true
+      selector:
+        boolean:
+    connection_lost:
+      name: Connection lost
+      description: Send a message when there is no data from the inverter for some minutes.
+      default: true
+      selector:
+        boolean:
+    lost_minutes:
+      name: Minutes without data
+      description: How long without data before the "connection lost" message.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: min
+          mode: box
+
+mode: queued
+max: 10
+
+trigger_variables:
+  faults_entities: !input faults
+
+triggers:
+  # The Faults sensor shows the names of the faults, `none` when there is none, and is unavailable while the
+  # inverter is not read. A change to unavailable or unknown alone does not count.
+  - trigger: state
+    entity_id: !input faults
+    not_to:
+      - unavailable
+      - unknown
+    id: faults
+  - trigger: state
+    entity_id: !input faults
+    to: unavailable
+    for:
+      minutes: !input lost_minutes
+    enabled: !input connection_lost
+    id: lost
+  # The inverter state Fault or Permanent while the inverter's Faults sensor shows none: the Inverter state sensor
+  # of the same device, found by the key at the end of its id.
+  - trigger: template
+    value_template: >-
+      {%- set ns = namespace(hit=false) -%}
+      {%- for faults in faults_entities -%}
+        {%- set state_entity = device_entities(device_id(faults)) | select('search', '_inverter_state(_\\d+)?$') | first | default('') -%}
+        {%- if state_entity and states(state_entity) in ['fault', 'permanent'] and is_state(faults, 'none') -%}
+          {%- set ns.hit = true -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.hit }}
+    id: state
+
+variables:
+  chats: !input chats
+  topic: !input topic
+  cleared: !input cleared
+  lost_minutes: !input lost_minutes
+  device: "{{ device_id(trigger.entity_id) }}"
+  name: "{{ device_attr(device, 'name_by_user') or device_attr(device, 'name') }}"
+  # The inverter's name is in the message only when there is more than one inverter.
+  several: >-
+    {{ integration_entities('renac_local') | select('search', '_faults(_\\d+)?$') | expand | count > 1 }}
+  state_entity: >-
+    {{ device_entities(device) | select('search', '_inverter_state(_\\d+)?$') | first | default('') }}
+  # Telegram's legacy Markdown: the names are escaped and kept out of the bold parts. Empty: nothing to send.
+  message: |-
+    {%- macro esc(text) -%}
+      {{- text | string | replace('_', '\\_') | replace('*', '\\*') | replace('`', '\\`') | replace('[', '\\[') -}}
+    {%- endmacro -%}
+    {%- set where = ' — ' ~ esc(name) if several else '' -%}
+    {%- set inverter_state = state_translated(state_entity) if state_entity else 'unknown' -%}
+    {%- if trigger.id == 'lost' -%}
+    🔌 *Inverter connection lost*{{ where }}
+    No data from the inverter for {{ lost_minutes }} min.
+    {%- elif trigger.id == 'state' -%}
+    ⚠️ *Inverter problem*{{ where }}
+    Inverter state: {{ esc(inverter_state) }}
+    No fault codes are set.
+    {%- elif trigger.to_state.state == 'none' -%}
+      {%- if cleared and trigger.from_state.state not in ['none', 'unavailable', 'unknown'] -%}
+    ✅ *Inverter fault cleared*{{ where }}
+    Was: {{ esc(trigger.from_state.state) }}
+      {%- endif -%}
+    {%- else -%}
+    ⚠️ *Inverter fault*{{ where }}
+    {{ esc(trigger.to_state.state) }}
+    Inverter state: {{ esc(inverter_state) }}
+    {%- endif -%}
+
+actions:
+  - condition: template
+    value_template: "{{ message | length > 0 }}"
+  # The topic only when one is set: Telegram takes no topic 0.
+  - action: telegram_bot.send_message
+    data: >-
+      {%- set data = {'entity_id': chats, 'message': message, 'parse_mode': 'markdown'} -%}
+      {{ dict(data, message_thread_id=topic | int) if topic | int > 0 else data }}
