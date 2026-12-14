@@ -37,7 +37,8 @@ side is the [README](../README.md); how to build and test,
   inverter, measured).
 - **The core is standalone** (`renac_protocol/`): standard library only, no
   Home Assistant import, enforced by a test. It lives inside the
-  integration folder because HACS installs that folder only. Imports flow
+  integration folder because the Marketplace, like HACS before it,
+  installs that folder only. Imports flow
   one way: poller → inverter, connection, listener, cloud session → channel
   → framer → frames → crc; inverter → groups → register table → registers.
   Defaults, ports and timeouts live in the core's `const.py`.
@@ -341,8 +342,8 @@ stays so.
 
 `blueprints/automation/renac_local/` holds two automation blueprints that
 send messages to Telegram: `energy_report.yaml` and `inverter_faults.yaml`.
-They live outside the integration's folder and HACS does not install
-them. The faults blueprint needs no code of the integration's: an owner
+They live outside the integration's folder and the Marketplace does not
+install them. The faults blueprint needs no code of the integration's: an owner
 adds it to any version that has the entity ids below. The report calls
 the action `renac_local.get_faults`, so it needs 0.3.0 or newer; a missing
 action stops a run, and `continue_on_error` does not cover it.

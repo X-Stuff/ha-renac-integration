@@ -13,20 +13,27 @@ changes a setting of the inverter.
 | | |
 |---|---|
 | Inverter | A Renac N3-HV hybrid inverter with its HF-LPT270 WiFi module, connected to your home network. Made for and tested with the N3-HV series; other Renac inverters with the same module are untested |
-| Home Assistant | 2026.9 or newer; HACS for the install |
+| Home Assistant | 2026.9 or newer; the Marketplace (Home Assistant 2026.11 and newer) or HACS (older) for the install |
 | For the cloud relay | Nothing more. Home Assistant must be reachable from the module: a fixed IP address, or a name your router answers |
 | For TCP polling | A bridge that offers the module's Bluetooth link as a TCP port, placed in Bluetooth range of the inverter: the [w2b relay](https://github.com/X-Stuff/esp32-ble-relay) on an ESP32 board, or any other TCP to Bluetooth LE bridge |
 
 ## Install
 
-With [HACS](https://hacs.xyz):
+With the Marketplace, Home Assistant 2026.11 and newer:
+
+1. Settings, **Marketplace**, **Add from link** at the top right.
+2. GitHub link `X-Stuff/ha-renac-integration`, Add.
+3. On its page, **Install**, check the version, Install again. The setup
+   opens by itself; if it does not, see Set up below.
+
+With [HACS](https://hacs.xyz), Home Assistant 2026.9 and 2026.10:
 
 1. HACS, the three dots at the top right, **Custom repositories**.
 2. Repository `https://github.com/X-Stuff/ha-renac-integration`, type
    **Integration**, Add.
 3. Search for **Renac local**, Download, then restart Home Assistant.
 
-Without HACS: copy the folder `custom_components/renac_local` of this
+Without either: copy the folder `custom_components/renac_local` of this
 repository into the `custom_components` folder of your Home Assistant
 configuration and restart.
 
@@ -222,8 +229,8 @@ Assistant. Or: Settings, Automations & scenes, Blueprints, Import
 blueprint, with the link of the file on GitHub. Or copy the folder
 `blueprints/automation/renac_local` of this repository into
 `/config/blueprints/automation/`. Then click the blueprint in the
-Blueprints list, fill in its inputs and Save. HACS does not install the
-blueprints.
+Blueprints list, fill in its inputs and Save. The Marketplace and HACS
+do not install the blueprints.
 
 **The energy report.** You choose only the chats; the inverters and
 their energy counters are found by themselves.

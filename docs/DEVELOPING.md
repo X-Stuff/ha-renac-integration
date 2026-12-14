@@ -86,8 +86,11 @@ to try, the blueprints included: [tests/ha/README.md](../tests/ha/README.md).
 The blueprints have no automated tests; they are tried in that instance.
 
 On GitHub, `.github/workflows` runs Home Assistant's hassfest (the
-manifest, the strings and translations, the icons) and HACS's checks of
-the repository, on every push and once a week. hassfest runs locally too,
+manifest, the strings and translations, the icons) and the HACS action,
+the checks of the repository that the Marketplace's catalog (`hacs/default`)
+asks for, on every push and once a week. The catalog takes a repository
+only with both passing and no check ignored; how to get into it:
+https://contributors.home-assistant.io/marketplace/guides/catalog/ hassfest runs locally too,
 from the repo's root, in the same image the workflow uses:
 
 ```

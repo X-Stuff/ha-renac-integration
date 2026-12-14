@@ -1,6 +1,7 @@
 # HACS's checks of the repository: hacs.json, the manifest, the README, the brand folder, the repository's
-# description and topics on GitHub, on every push and pull request and once a week. No check is ignored: HACS's
-# default list takes a repository only when the action passes without ignores.
+# description and topics on GitHub, on every push and pull request and once a week. No check is ignored: the
+# Marketplace's catalog (hacs/default, HACS's default list before HA 2026.11) takes a repository only when the action
+# passes without ignores.
 name: HACS
 on:
   push:
