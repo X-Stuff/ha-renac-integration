@@ -285,8 +285,8 @@ yourself: Developer tools, YAML, reload Automations.
 
 - **Settings:** how often the live data, the energy counters and the
   inverter settings are read; live mode's intervals and when it turns
-  itself off; the optional register groups, 32-bit powers, protection
-  settings and undocumented registers; TCP polling's quiet time after
+  itself off; the optional register groups, 32-bit powers, Meter 1
+  current, protection settings and extra registers; TCP polling's quiet time after
   the cloud's requests; whether the cloud relay passes the cloud's writes
   to the inverter; the dashboard's section for each phase. Advanced,
   collapsed: the timeouts and a few more. Save restarts the connection

@@ -15,6 +15,11 @@ from enum import Enum
 PHASES = ("l1", "l2", "l3")
 
 
+def unknown_text(code: int) -> str:
+    """The text of a value the table has no name for."""
+    return f"Unknown({code})"
+
+
 class Kind(Enum):
     """How the words of a register are read."""
 
@@ -76,7 +81,7 @@ class Register:
             text = f"{words[0] // 100}.{words[0] % 100:02d}"
         elif self.kind is Kind.ENUM:
             value = words[0]
-            text = (self.enum or {}).get(words[0], f"unknown ({words[0]})")
+            text = (self.enum or {}).get(words[0], unknown_text(words[0]))
         elif self.kind is Kind.BITS:
             value = words[0]
             text = self.text_of(words[0]) if self.text_of is not None else (", ".join(self.bit_names_of(words[0])) or "none")

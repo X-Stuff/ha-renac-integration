@@ -30,8 +30,8 @@ REDACTED = "**REDACTED**"
 async def test_the_entities_show_the_readings_until_their_group_fails(hass: HomeAssistant, socket_enabled: None, identity: Identity) -> None:
     words = initial_words(identity)
     # PV1 and PV2 1000 and 500 W; inverter power L1-L3 100, 250 and -50 W; fault word 1 bits 0 and 2; the battery
-    # charging, forced charge requested; charging forbidden.
-    words.update({11002: 1000, 11005: 500, 11082: 100, 11083: 250, 11084: 0x10000 - 50, 11060: 0b101, 11040: (1 << 3) | 1, 11050: 1})
+    # charging, forced charge requested; charging forbidden; an inverter state without a name.
+    words.update({11002: 1000, 11005: 500, 11082: 100, 11083: 250, 11084: 0x10000 - 50, 11060: 0b101, 11040: (1 << 3) | 1, 11050: 1, 11057: 99})
     relay = MockRelay(words, latency_s=0.005)
     await relay.start()
     try:
@@ -63,6 +63,8 @@ async def test_the_entities_show_the_readings_until_their_group_fails(hass: Home
         battery = state_of(hass, config, "sensor", "battery_status")
         requests = (battery.attributes["forced_charge_request"], battery.attributes["balance_charge_request"])
         assert (battery.state, *requests) == (slugify(BATTERY_MODES[1]), True, False)
+        inverter_state = state_of(hass, config, "sensor", "inverter_state")
+        assert (inverter_state.state, inverter_state.attributes["options"][-1]) == ("Unknown(99)", "Unknown(99)")
         # The mock's clock stands still at 2026-01-01 00:00:00.
         assert dt_util.parse_datetime(state("clock")) == datetime(2026, 1, 1, tzinfo=dt_util.get_default_time_zone())
         assert (state("meter_connected", "binary_sensor"), state("charge_forbidden", "binary_sensor")) == ("on", "on")

@@ -5,8 +5,8 @@ Two sources, cross-checked against each other:
 1. The decompiled classes under
    `app/src/main/java/app/renac/ess/local/` (not in this repository) —
    `BlueComm`, `Bluttoothlocal`, `RenacStorage`, `PubCal`.
-2. [RENAC N3 HV Modbus Protocol V1.00](./N3-HV-MODBUS-PROTOCOL-V1.00.md),
-   the official register table.
+2. RENAC N3 HV Modbus Protocol V1.00, the official register table, in
+   [MODBUS.md](./MODBUS.md) with its newer version V0.36.
 
 Nothing here is guessed. Every frame below is a byte array that is hard-coded in
 the APK, and every CRC in those arrays has been verified against the CRC routine
@@ -767,7 +767,7 @@ All confirmed answering in this capture, with valid CRCs:
 
 Later findings about these registers, the other ones the document lacks, the
 values of this unit and Renac's web page are kept in
-[N3-HV-MODBUS-PROTOCOL-V1.00.md](N3-HV-MODBUS-PROTOCOL-V1.00.md), part B.
+[MODBUS.md](MODBUS.md), part B. The vendor's V0.36 names most of them.
 
 **11124–11157 are I32 mirrors of the power registers.** Capture 3 settled this:
 with the inverter generating, the values stop being ambiguous zeros and line up
@@ -878,7 +878,8 @@ and the app is wrong:
   no counterpart in the official document.
 * **No fault bit names.** All sixteen fault words are listed as bare
   `Bitfield16`. The APK's `stofault*` arrays are the only published source for
-  what the bits mean.
+  what the bits mean. (The vendor's V0.36 has a fault table; it disagrees with
+  the APK on Fault 7–10: [MODBUS.md](MODBUS.md) 5.2.)
 * **No default slave address.** 20012 is documented as settable 1–247 with no
   factory value given.
 * **Nothing about block boundaries** — and in fact it says function `0x03`

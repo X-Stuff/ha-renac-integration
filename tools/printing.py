@@ -25,12 +25,12 @@ RAW_LOGGERS = ("renac_protocol.raw", "renac_protocol.connection")
 def add_group_arguments(parser: argparse.ArgumentParser, default_keys: Iterable[str]) -> None:
     """The options that pick the groups and their registers: --groups, --all, --full, --use-32bit."""
     parser.add_argument("--groups", help=f"comma-separated group keys of {', '.join(GROUPS_BY_KEY)} (default {','.join(default_keys)})")
-    parser.add_argument("--all", action="store_true", help="every group, power32, protection and undocumented included")
+    parser.add_argument("--all", action="store_true", help="every group, power32, meter_current, protection and extra included")
     parser.add_argument("--full", action="store_true", help="also the registers that are off by default: BMS detail, Meter 2 and 3")
     parser.add_argument(
         "--use-32bit",
         action="store_true",
-        help="add the power32 group: the power values from the undocumented 32-bit block 11124, standing in for the 16-bit ones while it reads",
+        help="add the power32 group: the power values from the 32-bit block 11124, standing in for the 16-bit ones while it reads",
     )
 
 

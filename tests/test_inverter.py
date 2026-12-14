@@ -128,8 +128,8 @@ def test_the_group_of_an_address() -> None:
     inverter = Inverter()
     live_range = LIVE_GROUP.ranges[0]
     assert inverter.group_of(live_range.address + live_range.count - 1) is LIVE_GROUP
-    # Past the 16-bit block, before the 32-bit one: no group.
-    assert inverter.group_of(live_range.address + live_range.count) is None
+    # The system block, which no group reads.
+    assert inverter.group_of(12000) is None
     assert inverter.group_of(POWER32_GROUP.ranges[0].address) is POWER32_GROUP
 
 
@@ -177,19 +177,19 @@ async def test_the_power32_group_stands_in_for_the_live_values_and_falls_back_wh
 
 
 async def test_a_refused_block_fails_its_group_keeps_the_blocks_before_it_and_hides_its_readings(relay: MockRelay, client: Connection) -> None:
-    undocumented = GROUPS_BY_KEY["undocumented"]
-    last = undocumented.ranges[-1]
+    extra = GROUPS_BY_KEY["extra"]
+    last = extra.ranges[-1]
     relay.replies[build_read_request(last.address, last.count)] = ILLEGAL_ADDRESS
-    inverter = Inverter(enabled={"undocumented": True})
+    inverter = Inverter(enabled={"extra": True})
     results = await read_due(inverter, client)
     by_key = {result.group.key: result for result in results}
-    assert not by_key["undocumented"].ok
-    first = undocumented.ranges[0]
+    assert not by_key["extra"].ok
+    first = extra.ranges[0]
     assert inverter.valid_words(first.address, first.count) == words_of(relay.words, first.address, first.count)
     assert inverter.valid_words(last.address, last.count) is None
-    assert inverter.readings_of(undocumented) == {} and "register_20114" not in inverter.readings()
-    assert all(result.ok for key, result in by_key.items() if key != "undocumented")
-    assert not inverter.is_due(undocumented, by_key["undocumented"].finished_at + 1)
+    assert inverter.readings_of(extra) == {} and "battery_model" not in inverter.readings()
+    assert all(result.ok for key, result in by_key.items() if key != "extra")
+    assert not inverter.is_due(extra, by_key["extra"].finished_at + 1)
 
 
 async def test_a_lost_connection_fails_the_group_being_read(relay: MockRelay, client: Connection) -> None:

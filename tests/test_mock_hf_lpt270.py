@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 import pytest
 
 from renac_protocol.frames import ModbusKind, build_read_request, parse_aa55, parse_modbus
-from renac_protocol.groups import BMS_SERIAL_RANGES, GROUPS, LIVE_GROUP, POWER32_GROUP, UNDOCUMENTED_GROUP
+from renac_protocol.groups import BMS_SERIAL_RANGES, EXTRA_GROUP, GROUPS, LIVE_GROUP, POWER32_GROUP
 from renac_protocol.handshake import MODULE_INFO, build_request
 from renac_protocol.register_table import PHASES
 from renac_protocol.registers import Block, decode_block
@@ -48,7 +48,7 @@ def read(module: FakeModule, address: int, count: int):  # noqa: ANN201
 def test_every_group_read_is_answered_and_decodes() -> None:
     module = make_module()
     for group in GROUPS:
-        if group is UNDOCUMENTED_GROUP:
+        if group is EXTRA_GROUP:
             continue
         for block in group.ranges:
             reply = read(module, block.address, block.count)
@@ -58,7 +58,7 @@ def test_every_group_read_is_answered_and_decodes() -> None:
             assert decode_block(Block(block.address, reply.registers()), group.registers), (group.key, block)
 
 
-def test_undocumented_and_unknown_ranges_get_exception_02() -> None:
+def test_extra_and_unknown_ranges_get_exception_02() -> None:
     module = make_module()
     for address, count in ((20114, 1), (50028, 1), (10500, 64), (11000, 125), (9999, 2)):
         reply = read(module, address, count)

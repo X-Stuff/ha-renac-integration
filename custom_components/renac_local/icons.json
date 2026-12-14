@@ -68,6 +68,9 @@
       "meter3_power_l1": { "default": "mdi:transmission-tower" },
       "meter3_power_l2": { "default": "mdi:transmission-tower" },
       "meter3_power_l3": { "default": "mdi:transmission-tower" },
+      "meter1_current_l1": { "default": "mdi:transmission-tower" },
+      "meter1_current_l2": { "default": "mdi:transmission-tower" },
+      "meter1_current_l3": { "default": "mdi:transmission-tower" },
       "consumption_power": { "default": "mdi:home-lightning-bolt" },
       "consumption_power_l1": { "default": "mdi:home-lightning-bolt" },
       "consumption_power_l2": { "default": "mdi:home-lightning-bolt" },
@@ -87,6 +90,9 @@
       "eps_power_l2": { "default": "mdi:home-battery" },
       "eps_power_l3": { "default": "mdi:home-battery" },
       "eps_frequency": { "default": "mdi:home-battery" },
+      "eps_mode": { "default": "mdi:home-battery" },
+      "battery_model": { "default": "mdi:battery-outline" },
+      "battery_model_setting": { "default": "mdi:battery-outline" },
       "inverter_state": {
         "default": "mdi:state-machine",
         "state": {

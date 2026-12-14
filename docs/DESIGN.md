@@ -3,7 +3,7 @@
 The decisions behind the integration and the reasons for them, for whoever
 changes it. What the code does in detail is in its docstrings; the protocol
 is in [PROTOCOL.md](PROTOCOL.md) and the register table in
-[N3-HV-MODBUS-PROTOCOL-V1.00.md](N3-HV-MODBUS-PROTOCOL-V1.00.md); the user's
+[MODBUS.md](MODBUS.md); the user's
 side is the [README](../README.md); how to build and test,
 [DEVELOPING.md](DEVELOPING.md).
 
@@ -95,18 +95,25 @@ after a timeout, since a repeated write would reach the inverter twice.
 |---|---|---|---|
 | identity | 10000×32 (model, serial), 10176×6 (versions), 10032×16, 10048×80, 10128×48 (BMS serials, not decoded; read in the cloud's shapes so the state can answer its reads) | at connect, then daily | — |
 | live | 11000×114 | 30 s | 5 s |
-| power32 (off by default) | 11124×34, the undocumented 32-bit copies of the battery, meter and consumption powers, under the live group's keys: its readings stand in for the 16-bit ones while its last read succeeded | 30 s | 5 s |
+| power32 (off by default) | 11124×34, the 32-bit copies of the battery, meter and consumption powers (V0.36 only), under the live group's keys: its readings stand in for the 16-bit ones while its last read succeeded | 30 s | 5 s |
+| meter_current (off by default) | 11121×3, Meter 1's current of each phase (V0.36 only). The cloud's request for it has a bad CRC, so no inverter has been seen to answer it | 30 s | 5 s |
 | energy | 14000×27 | 5 min | 60 s |
 | settings | 20000×1, 20001×6 (the clock), 20007×7, 20100×14, 21000×1, 21016×6 | 1 h | — |
 | protection (off by default) | 22000×9, 22100×11, 22200×10, 23000×11, 23100×10, 23200×26, 23300×17, 23400×2 | 24 h | — |
-| undocumented (off by default) | 20114×1, 20130×1, 50028×1, 50029×1, 50030×1 | 1 h | — |
+| extra (off by default) | 10183×3, 11114×7, 20114×1, 20115×1, 20116×1, 20122×1, 20130×1, 50028×1, 50029×1, 50030×1: the registers V1.00 lacks, in the cloud's shapes, each answered by this unit; older firmware may lack them | 1 h | — |
+
+The groups on by default read V1.00's blocks, in the cloud's shapes
+(20100×14 takes V0.36's 20110–20113 with it). Any other range is in a group
+that is off by default: the first range that fails ends its group, and a
+failed group's entities are unavailable, so a register older firmware lacks
+must not take the settings or the live values with it.
 
 One schedule per inverter, whichever way the updates go. A client update:
 dial, the identity read, the due groups in the order identity, settings,
-live, power32, energy, then the groups that became due meanwhile, each once
-per update, then close, unless live mode holds the connection. In server
-mode the module's session is permanent: the identity read at its start,
-then the groups on their timers.
+live, power32, meter_current, energy, then the groups that became due
+meanwhile, each once per update, then close, unless live mode holds the
+connection. In server mode the module's session is permanent: the identity
+read at its start, then the groups on their timers.
 
 ## The poller's loop
 
@@ -199,14 +206,15 @@ then the groups on their timers.
   lowercase with underscores (HA's `slugify`), because hassfest wants the
   icons' and translations' state keys so; the names themselves are the
   states' translations in `strings.json`. A value the table has no name for
-  is unknown.
+  shows as `Unknown(n)`, n the value; HA takes an enum's state only from
+  its options, so that text is an option too while it is the state.
 - **Three-phase quantities.** HA has no entity that holds other entities,
   so a quantity whose sum means something (inverter power, Meter 1 power,
   consumption power, backup power) is one enabled sensor, the sum, with the
   phases as attributes `l1`, `l2`, `l3`, its per-phase sensors disabled by
   default; a quantity whose sum means nothing stays per phase (grid voltage
-  enabled; grid frequency, inverter current and the backup voltage,
-  current and frequency disabled). PV power is PV1 plus PV2 with the
+  and Meter 1 current enabled; grid frequency, inverter current and the
+  backup voltage, current and frequency disabled). PV power is PV1 plus PV2 with the
   strings as attributes. Meter 2 and 3 are disabled by default; the entity
   registry keeps what the user enables.
 - **Each phase's grid export and import** are estimated by HA, since the
@@ -224,7 +232,9 @@ then the groups on their timers.
   sections are on (below); "(estimate)" in the name says they are not the
   inverter's count.
 - **Shown as one**: the sixteen fault words as one Faults sensor, the set
-  bits by name, `none` when clear, the non-zero words as attributes; the
+  bits by name, `none` when clear, the non-zero words as attributes. The
+  names are V0.36's Table 1, where the app names Fault 7–10 otherwise
+  (MODBUS.md 5.2); a bit without a name shows as `fault N bit M`. The
   six clock registers as one Clock sensor in HA's time zone; the battery
   status as its mode with the request flags as attributes; BMS and Meter 1
   connected and the charging and discharging bans as binary sensors.
@@ -277,8 +287,8 @@ then the groups on their timers.
 
 ## Live mode and the dashboard
 
-**Live mode** is a switch per inverter: on, the live and power32 groups
-read every 5 s and energy every 60 s, and the client's connection is held
+**Live mode** is a switch per inverter: on, the live, power32 and
+meter_current groups read every 5 s and energy every 60 s, and the client's connection is held
 between updates; it turns itself off after 1 minute by default, a look at
 the live values as the app's local screen gives. The device holds the
 auto-off timer; a reload starts with it off. Recorder load at 5 s × 15

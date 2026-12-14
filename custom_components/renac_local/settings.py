@@ -18,7 +18,7 @@ from typing import Any
 
 from .const import CONF_CLIENT, CONF_CLOUD_HOST, CONF_ENABLED, CONF_SERVER
 from .renac_protocol.const import CONNECT_TIMEOUT_S, FIRST_REPLY_TIMEOUT_S, QUIET_TIME_S, REPLY_TIMEOUT_S, STATE_AGE_INTERVALS
-from .renac_protocol.groups import ENERGY_GROUP, LIVE_GROUP, POWER32_GROUP, PROTECTION_GROUP, SETTINGS_GROUP, UNDOCUMENTED_GROUP
+from .renac_protocol.groups import ENERGY_GROUP, EXTRA_GROUP, LIVE_GROUP, METER_CURRENT_GROUP, POWER32_GROUP, PROTECTION_GROUP, SETTINGS_GROUP
 
 # Live mode turns itself off after this (PLAN §6.6): a look at the live values, as the Renac app's local screen.
 LIVE_AUTO_OFF_S = 60.0
@@ -65,8 +65,8 @@ class Setting:
         return bool(shown) if self.is_switch else float(shown) * UNIT_S[self.unit]
 
 
-# In the form's order. The power32 group extends the live group and follows its intervals; the identity group is read
-# at every connection and has no setting.
+# In the form's order. The power32 and meter current groups extend the live group and follow its intervals; the
+# identity group is read at every connection and has no setting.
 SETTINGS: tuple[Setting, ...] = (
     Setting("live_interval_s", LIVE_GROUP.interval_s, "s"),
     Setting("energy_interval_s", ENERGY_GROUP.interval_s, "min"),
@@ -77,10 +77,11 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("live_mode_energy_s", ENERGY_GROUP.live_interval_s or ENERGY_GROUP.interval_s, "s", section=LIVE_MODE),
     Setting("live_auto_off_s", LIVE_AUTO_OFF_S, "min", section=LIVE_MODE),
     Setting(POWER32_GROUP.key, False, section=MORE_GROUPS),
+    Setting(METER_CURRENT_GROUP.key, False, section=MORE_GROUPS),
     Setting(PROTECTION_GROUP.key, False, section=MORE_GROUPS),
     Setting("protection_interval_s", PROTECTION_GROUP.interval_s, "h", section=MORE_GROUPS),
-    Setting(UNDOCUMENTED_GROUP.key, False, section=MORE_GROUPS),
-    Setting("undocumented_interval_s", UNDOCUMENTED_GROUP.interval_s, "min", section=MORE_GROUPS),
+    Setting(EXTRA_GROUP.key, False, section=MORE_GROUPS),
+    Setting("extra_interval_s", EXTRA_GROUP.interval_s, "min", section=MORE_GROUPS),
     Setting("phase_sections", False, section=DASHBOARD),
     Setting("reply_timeout_s", REPLY_TIMEOUT_S, "s", minimum=0.5, section=ADVANCED),
     Setting("first_reply_timeout_s", FIRST_REPLY_TIMEOUT_S, "s", minimum=0.5, section=ADVANCED, way=CLIENT),
@@ -122,13 +123,19 @@ class Settings:
             intervals={
                 LIVE_GROUP.key: live,
                 POWER32_GROUP.key: live,
+                METER_CURRENT_GROUP.key: live,
                 ENERGY_GROUP.key: value("energy_interval_s"),
                 SETTINGS_GROUP.key: value("settings_interval_s"),
                 PROTECTION_GROUP.key: value("protection_interval_s"),
-                UNDOCUMENTED_GROUP.key: value("undocumented_interval_s"),
+                EXTRA_GROUP.key: value("extra_interval_s"),
             },
-            live_intervals={LIVE_GROUP.key: live_mode_live, POWER32_GROUP.key: live_mode_live, ENERGY_GROUP.key: value("live_mode_energy_s")},
-            enabled={group.key: value(group.key) for group in (POWER32_GROUP, PROTECTION_GROUP, UNDOCUMENTED_GROUP)},
+            live_intervals={
+                LIVE_GROUP.key: live_mode_live,
+                POWER32_GROUP.key: live_mode_live,
+                METER_CURRENT_GROUP.key: live_mode_live,
+                ENERGY_GROUP.key: value("live_mode_energy_s"),
+            },
+            enabled={group.key: value(group.key) for group in (POWER32_GROUP, METER_CURRENT_GROUP, PROTECTION_GROUP, EXTRA_GROUP)},
             age_intervals=value("age_intervals"),
             live_auto_off_s=value("live_auto_off_s"),
             quiet_time_s=value("quiet_time_s"),

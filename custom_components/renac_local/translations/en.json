@@ -247,15 +247,17 @@
             "description": "Registers that are off by default. Turn one on and Save: its entities appear. Turn it off and Save: they go.",
             "data": {
               "power32": "32-bit powers",
+              "meter_current": "Meter 1 current",
               "protection": "Protection settings",
               "protection_interval_s": "Protection settings: read every",
-              "undocumented": "Undocumented registers",
-              "undocumented_interval_s": "Undocumented registers: read every"
+              "extra": "Extra registers",
+              "extra_interval_s": "Extra registers: read every"
             },
             "data_description": {
-              "power32": "The battery, meter and house powers as 32-bit values in place of the 16-bit ones, in the same entities. Renac's documents do not list this block; other models may not have it.",
+              "power32": "The battery, meter and house powers as 32-bit values in place of the 16-bit ones, in the same entities. Other models may not have this block.",
+              "meter_current": "The current of each phase at Meter 1, read with the live data. It is not known yet if the inverter answers. If it does not, these entities stay unavailable and the log says so.",
               "protection": "The grid protection limits, read-only, as diagnostic entities.",
-              "undocumented": "Five registers Renac's cloud reads that Renac's documents do not list."
+              "extra": "Newer registers, as diagnostic entities:\n- model type, BMS hardware and protocol versions,\n- parallel mode, slave ID, parallel master,\n- battery model, RCR, backup (EPS) mode,\n- Meter 1 CT direction,\n- three registers without a name.\nOlder firmware may not have them."
             }
           },
           "dashboard": {
@@ -368,6 +370,78 @@
           "on": "On"
         }
       },
+      "language": {
+        "state": {
+          "english": "English",
+          "chinese": "Chinese",
+          "spanish": "Spanish",
+          "french": "French",
+          "italian": "Italian",
+          "german": "German",
+          "greek": "Greek",
+          "polish": "Polish"
+        }
+      },
+      "grid_code": {
+        "state": {
+          "vde4105_de": "VDE4105-DE",
+          "cei0_21": "CEI0-21",
+          "as4777_a": "AS4777_A",
+          "rd1699": "RD1699",
+          "en50549": "EN50549",
+          "en50549_dk_w": "EN50549-DK-W",
+          "greece": "Greece",
+          "en50549_nl": "EN50549-NL",
+          "c10_11": "C10/11",
+          "g99": "G99",
+          "china": "China",
+          "vde0126_fr": "VDE0126-FR",
+          "en50549_pl": "EN50549-PL",
+          "brazil_180s": "Brazil-180s",
+          "vde0126_de": "VDE0126-DE",
+          "cei0_16": "CEI0-16",
+          "g98": "G98",
+          "greece_island": "Greece Island",
+          "en50549_cz": "EN50549-CZ",
+          "iec61727_in": "IEC61727-IN",
+          "korea": "Korea",
+          "en50549_sw": "EN50549-SW",
+          "china_w": "China-W",
+          "china_h": "China-H",
+          "iec61727_in_w": "IEC61727-IN-W",
+          "brazil": "Brazil",
+          "iec61727_sl": "IEC61727-SL",
+          "mexico": "Mexico",
+          "nz4777": "NZ4777",
+          "philippines": "Philippines",
+          "iec61727_sl_w": "IEC61727-SL-W",
+          "pea": "PEA",
+          "pea_w": "PEA-W",
+          "iec61627_vn": "IEC61627-VN",
+          "iec61627_vn_w": "IEC61627-VN-W",
+          "tunisia": "Tunisia",
+          "mea": "MEA",
+          "mea_w": "MEA-W",
+          "brazil_lv": "Brazil-LV",
+          "en50549_dk_e": "EN50549-DK-E",
+          "tunisia_w": "Tunisia-W",
+          "chile": "Chile",
+          "brazil_w": "Brazil-W",
+          "en50549_pl_w": "EN50549-PL-W",
+          "brazil_180s_w": "Brazil-180s-W",
+          "une217002_es": "UNE217002-ES",
+          "g98_ni": "G98-NI",
+          "g99_ni": "G99-NI",
+          "en50549_nw": "EN50549-NW",
+          "en50549_nw_lv": "EN50549-NW-LV",
+          "iec61727_lv": "IEC61727-LV",
+          "en50549_ir": "EN50549-IR",
+          "austria": "Austria",
+          "as4777_b": "AS4777_B",
+          "as4777_c": "AS4777_C",
+          "en50549_sist": "EN50549-SIST"
+        }
+      },
       "drm0": {
         "state": {
           "disabled": "Disabled",
@@ -428,12 +502,46 @@
           "enabled": "Enabled"
         }
       },
+      "hot_standby": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
+      "meter2_enabled": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
+      "meter3_enabled": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
+      "battery_model_setting": {
+        "state": {
+          "renac_turbo": "RENAC-TURBO",
+          "dyness_tower_hv": "DYNESS-TOWER-HV",
+          "sanbess_hv_v1": "SANBESS-HV-V1",
+          "nahui_hv": "NAHUI HV",
+          "yoshopo_hv": "YOSHOPO HV",
+          "cesc_hv_v1": "CESC-HV-V1",
+          "haier_hv": "HAIER_HV",
+          "demgc_hv": "DEMGC-HV",
+          "just_hv": "JUST HV",
+          "gs_hv_256": "GS_HV_256",
+          "no_battery": "No battery"
+        }
+      },
       "work_mode": {
         "state": {
           "self_use": "Self use",
           "force_time_use": "Force time use",
           "back_up": "Back up",
-          "feed_in_first": "Feed-in first"
+          "feed_in_first": "Feed-in first",
+          "test": "Test"
         }
       },
       "pf_enable": {
@@ -475,7 +583,62 @@
           "enabled": "Enabled"
         }
       },
+      "zero_current_mode": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
       "rocof_enable": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
+      "model_type": {
+        "state": {
+          "n3_hv": "N3-HV",
+          "n3_hb": "N3-HB"
+        }
+      },
+      "parallel_mode": {
+        "state": {
+          "single": "Single",
+          "master": "Master",
+          "slave": "Slave"
+        }
+      },
+      "battery_model": {
+        "state": {
+          "na": "NA",
+          "turbo_h1": "TURBO_H1",
+          "turbo_h3": "TURBO_H3",
+          "dyness_tower_hv": "DYNESS-TOWER-HV",
+          "sanbess_hv_v1": "SANBESS_HV_V1",
+          "nahui_hv": "NAHUI HV",
+          "yoshopo_hv": "YOSHOPO HV",
+          "cesc_hv_v1": "CESC-HV-V1",
+          "haier_hv": "HAIER_HV",
+          "demgc_hv": "DEMGC-HV",
+          "just_hv": "JUST HV",
+          "gs_hv_256": "GS_HV_256",
+          "no_battery": "No battery"
+        }
+      },
+      "rcr": {
+        "state": {
+          "disabled": "Disabled",
+          "enabled": "Enabled"
+        }
+      },
+      "parallel_master": {
+        "state": {
+          "single": "Single",
+          "master": "Master",
+          "slave": "Slave"
+        }
+      },
+      "eps_mode": {
         "state": {
           "disabled": "Disabled",
           "enabled": "Enabled"

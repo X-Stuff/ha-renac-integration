@@ -45,7 +45,7 @@ def test_bits_and_enums() -> None:
     assert Register(1, "b", "B", Kind.BITS, text_of=lambda word: f"word {word}").decode((5,)).text == "word 5"
     state = Register(1, "s", "S", Kind.ENUM, enum={2: "running"})
     assert state.decode((2,)).text == "running"
-    assert state.decode((99,)).text == "unknown (99)"
+    assert state.decode((99,)).text == "Unknown(99)"
 
 
 def test_battery_status_takes_the_state_and_the_request_bits() -> None:

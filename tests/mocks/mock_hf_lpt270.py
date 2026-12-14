@@ -1,7 +1,7 @@
 """A fake HF-LPT270 on this computer's Bluetooth: service FEE7 with FED5 (write) and FED6 (indicate), a simulated N3-HV behind it.
 
-The relay connects to it as it would to the real module. Every register the poll groups read, the undocumented ones
-left out, starts from made-up values: its identity, made-up BMS serials, the vendor's defaults where its document
+The relay connects to it as it would to the real module. Every register the poll groups read, the extra group's left
+out, starts from made-up values: its identity, made-up BMS serials, the vendor's defaults where its document
 gives one, values inside the document's scopes for the rest of the settings and protection, the energy counters random
 (today's at 0). Then it moves every second as a real inverter's would: the sun rises and sets over a day (--day), PV
 power, voltages and currents follow it, the house's consumption wanders, the grid meter is consumption minus output,
@@ -66,7 +66,7 @@ from renac_protocol.frames import (  # noqa: E402
     build_aa55_frame,
     describe_frame,
 )
-from renac_protocol.groups import GROUPS, UNDOCUMENTED_GROUP  # noqa: E402
+from renac_protocol.groups import EXTRA_GROUP, GROUPS  # noqa: E402
 from renac_protocol.handshake import INVERTER_SERIAL, INVERTER_SERIAL_FIELD, MODULE_INFO, MODULE_INFO_FIELDS, UNKNOWN_15_0B  # noqa: E402
 from renac_protocol.register_table import REGISTERS_BY_KEY  # noqa: E402
 
@@ -186,15 +186,15 @@ DEMO_UTC_OFFSET_S = 8 * 3600
 # The vendor document's defaults, where it gives one: language English, Meter 2 and 3 at addresses 2 and 3.
 VENDOR_DEFAULTS = {20007: 0, 20010: 2, 20011: 3}
 # The settings and protection blocks the poll groups read, by their first address, made up inside the vendor
-# document's scopes, its defaults included. Words past a block's documented end (20110-20113, 23109, 23224-23225,
-# 23316) are 0.
+# document's scopes, its defaults included.
 MADE_UP_BLOCKS: dict[int, tuple[int, ...]] = {
     # System on; the clock, which the simulation sets; language, grid code, Meter 1-3 and Modbus addresses, password.
     20000: (1,),
     20001: (26, 1, 1, 0, 0, 0),
     20007: (0, 0, 1, 2, 3, 1, 0),
-    # DRM0 off, Meter 1 on, remote power control off, ISO, GFCI and anti-islanding on, the other checks off.
-    20100: (0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
+    # DRM0 off, Meter 1 on, remote power control off, ISO, GFCI and anti-islanding on, the other checks off; hot
+    # standby, Meter 2 and 3 off; no battery, the value a unit without one reads.
+    20100: (0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 254),
     # Self use; charge and discharge 25.0 A, minimum SoC 10 % and on grid 10 %, no export limit, power limit 100 %.
     21000: (0,),
     21016: (250, 250, 10, 10, 0, 100),
@@ -204,10 +204,11 @@ MADE_UP_BLOCKS: dict[int, tuple[int, ...]] = {
     22100: (3, 2600, 20, 2700, 10, 1960, 150, 1150, 20, 2530, 31),
     # Frequency protection: levels 1 and 2, 51.50 Hz and 52.00 Hz high, 47.50 Hz and 47.00 Hz low.
     22200: (3, 5150, 20, 5200, 10, 4750, 20, 4700, 10, 15),
-    # P(f) on; P(u) off; no reactive power control, PF 1.00; ride-through off; ROCOF off, at 1.0 Hz/s.
+    # P(f) on; P(u) off, tau 5 s; no reactive power control, PF 1.00, Q(U) tau 5 s, cos phi down to 0.40; ride-through
+    # off; zero current mode off; ROCOF off, at 1.0 Hz/s.
     23000: (1, 0, 0, 5020, 5, 5010, 4980, 5, 4990, 100, 30),
-    23100: (0, 2070, 2200, 2480, 2530, 100, 20, 3, 10, 0),
-    23200: (0, 100, 0, 2350, 2200, 100, 20, 95, 100, 0, 0, 0, 0, 10, 20, 5, 92, 0, 98, 0, 102, 0, 108, 0, 0, 0),
+    23100: (0, 2070, 2200, 2480, 2530, 100, 20, 3, 10, 5),
+    23200: (0, 100, 0, 2350, 2200, 100, 20, 95, 100, 0, 0, 0, 0, 10, 20, 5, 92, 0, 98, 0, 102, 0, 108, 0, 5, 40),
     23300: (0, 0, 50, 150, 70, 300, 85, 600, 120, 100, 115, 300, 110, 600, 50, 120, 0),
     23400: (0, 10),
 }
@@ -232,12 +233,12 @@ ENERGY_ADDRESSES = {
 
 
 def initial_words(identity: Identity = IDENTITY) -> dict[int, int]:
-    """Every register the poll groups read, the undocumented group left out, made up: the identity's model and serial,
+    """Every register the poll groups read, the extra group left out, made up: the identity's model and serial,
     the BMS serials, the firmware versions, the settings and protection of MADE_UP_BLOCKS, the live block at rest,
     random energy counters."""
     words: dict[int, int] = {}
     for group in GROUPS:
-        if group is UNDOCUMENTED_GROUP:
+        if group is EXTRA_GROUP:
             continue
         for block_range in group.ranges:
             words.update(dict.fromkeys(range(block_range.address, block_range.address + block_range.count), 0))
@@ -454,6 +455,8 @@ class SimulatedInverter:
             self.set_i16(11082 + i, output_phases[i])
             self.set_i16(11098 + i, meter_phases[i])
             self.set_i32(11126 + 2 * i, meter_phases[i])
+            # Meter 1's current, A / 100, signed as its power.
+            self.set_i16(11121 + i, meter_phases[i] / (self.u16(11076 + i) / 10) * 100)
             self.set_i16(11110 + i, consumption_phases[i])
             self.set_i32(11150 + 2 * i, consumption_phases[i])
         self.set_i16(11101, sum(meter_phases))

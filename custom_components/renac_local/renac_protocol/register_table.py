@@ -1,15 +1,17 @@
-"""The register map of the Renac N3-HV, as the vendor document V1.00 and the app define it.
+"""The register map of the Renac N3-HV, as the vendor documents V0.36 and V1.00 and the app define it
+(docs/MODBUS.md).
 
-Where the app and the document disagree, the document wins: 11088-11090 EPS voltage is unsigned, 11094-11096 EPS
-power is signed, 11040 bits 3 and 4 are the request flags. The power values come from the documented 16-bit
-registers; the undocumented 32-bit block at 11124 (`POWER_32BIT`), verified against them on this unit, carries the
-same values under the same keys: the power32 group (groups.py) reads it, and its readings stand in for the 16-bit
-ones while that read succeeds. It may not exist on other models.
+Where the documents disagree, V0.36 wins: it is the newer one, and its version line is the one the inverter reports
+(protocol 0.39). Where the app and the documents disagree, the documents win: 11088-11090 EPS voltage is unsigned,
+11094-11096 EPS power is signed, 11040 bits 3 and 4 are the request flags, the fault bits are V0.36's Table 1. The
+power values come from the 16-bit registers; the 32-bit block at 11124 (`POWER_32BIT`), in V0.36 and verified
+against them on this unit, carries the same values under the same keys: the power32 group (groups.py) reads it, and
+its readings stand in for the 16-bit ones while that read succeeds. It may not exist on other models.
 """
 
 from __future__ import annotations
 
-from .registers import PHASES, Kind, Register
+from .registers import PHASES, Kind, Register, unknown_text
 
 DAY_S = 24 * 3600.0
 HOUR_S = 3600.0
@@ -32,7 +34,7 @@ INVERTER_STATES = {
 
 BATTERY_MODES = {0: "Sleep", 1: "Charge", 2: "Discharge", 3: "Idle"}
 
-WORK_MODES = {0: "Self use", 1: "Force time use", 2: "Back up", 3: "Feed-in first"}
+WORK_MODES = {0: "Self use", 1: "Force time use", 2: "Back up", 3: "Feed-in first", 5: "Test"}
 
 REACTIVE_MODES = {0: "None", 1: "Fixed PF", 2: "Fixed Q", 3: "Cos phi (P)", 4: "Q(U)"}
 
@@ -40,12 +42,111 @@ CONNECTED = {0: "NG", 1: "OK"}
 ON_OFF = {0: "off", 1: "on"}
 ENABLED = {0: "disabled", 1: "enabled"}
 
+LANGUAGES = {0: "English", 1: "Chinese", 2: "Spanish", 3: "French", 4: "Italian", 5: "German", 6: "Greek", 7: "Polish"}
+
+# V0.36 Table 2; 51 is printed `EN50549-IR*/`.
+GRID_CODES = {
+    0: "VDE4105-DE",
+    1: "CEI0-21",
+    2: "AS4777_A",
+    3: "RD1699",
+    4: "EN50549",
+    5: "EN50549-DK-W",
+    6: "Greece",
+    7: "EN50549-NL",
+    8: "C10/11",
+    9: "G99",
+    10: "China",
+    11: "VDE0126-FR",
+    12: "EN50549-PL",
+    13: "Brazil-180s",
+    14: "VDE0126-DE",
+    15: "CEI0-16",
+    16: "G98",
+    17: "Greece Island",
+    18: "EN50549-CZ",
+    19: "IEC61727-IN",
+    20: "Korea",
+    21: "EN50549-SW",
+    22: "China-W",
+    23: "China-H",
+    24: "IEC61727-IN-W",
+    25: "Brazil",
+    26: "IEC61727-SL",
+    27: "Mexico",
+    28: "NZ4777",
+    29: "Philippines",
+    30: "IEC61727-SL-W",
+    31: "PEA",
+    32: "PEA-W",
+    33: "IEC61627-VN",
+    34: "IEC61627-VN-W",
+    35: "Tunisia",
+    36: "MEA",
+    37: "MEA-W",
+    38: "Brazil-LV",
+    39: "EN50549-DK-E",
+    40: "Tunisia-W",
+    41: "Chile",
+    42: "Brazil-W",
+    43: "EN50549-PL-W",
+    44: "Brazil-180s-W",
+    45: "UNE217002-ES",
+    46: "G98-NI",
+    47: "G99-NI",
+    48: "EN50549-NW",
+    49: "EN50549-NW-LV",
+    50: "IEC61727-LV",
+    51: "EN50549-IR",
+    52: "Austria",
+    53: "AS4777_B",
+    54: "AS4777_C",
+    55: "EN50549-SIST",
+}
+
+# 20113 and 20114. V0.31 added a No Battery option to both without printing its value; this unit, without a battery,
+# reads 254 in both, and Renac's web page shows its battery model as No Battery.
+NO_BATTERY = 254
+BATTERY_MODELS_SET = {
+    0: "RENAC-TURBO",
+    1: "DYNESS-TOWER-HV",
+    2: "SANBESS-HV-V1",
+    3: "NAHUI HV",
+    4: "YOSHOPO HV",
+    5: "CESC-HV-V1",
+    6: "HAIER_HV",
+    7: "DEMGC-HV",
+    8: "JUST HV",
+    9: "GS_HV_256",
+    NO_BATTERY: "No battery",
+}
+BATTERY_MODELS_SHOWN = {
+    0: "NA",
+    1: "TURBO_H1",
+    2: "TURBO_H3",
+    21: "DYNESS-TOWER-HV",
+    22: "SANBESS_HV_V1",
+    23: "NAHUI HV",
+    24: "YOSHOPO HV",
+    25: "CESC-HV-V1",
+    26: "HAIER_HV",
+    27: "DEMGC-HV",
+    28: "JUST HV",
+    29: "GS_HV_256",
+    NO_BATTERY: "No battery",
+}
+
+PARALLEL_MODES = {0: "Single", 1: "Master", 2: "Slave"}
+MODEL_TYPES = {0: "N3-HV", 1: "N3-HB"}
+
 # 11040 BMS basic status: bits 2-0 are the mode, bit 3 forced charge request, bit 4 balance charge request.
 BATTERY_STATUS_MODE_MASK = 0x07
 BATTERY_STATUS_FORCED_CHARGE_BIT = 3
 BATTERY_STATUS_BALANCE_CHARGE_BIT = 4
 
-# Fault bit names from the app, in plain bit order; only six of the sixteen words have names.
+# Fault bit names from V0.36's Table 1, in plain bit order: its bit id n is bit (n - 1) % 16 of Fault word
+# (n - 1) // 16 + 1, as the app's names of Fault 1 confirm. Eight of the sixteen words have names; a reserved bit has
+# none. The app names Fault 7-10 differently (docs/MODBUS.md, 5.2).
 FAULT_1_BITS = (
     "HardwareTrip",
     "MainsLost",
@@ -69,12 +170,12 @@ FAULT_2_BITS = (
     "POverLoad",
     "InputConfigFault",
     "BatLowFault",
-    "",
-    "",
-    "",
+    "AuxVolt Error",
+    "Grid Flashover",
+    "Ground fault",
     "BMS_Lost",
     "InternalCommsFault",
-    "Fan_DeviceFault",
+    "Out_Fan_DeviceFault",
     "HCT_DeviceFault",
     "EepromFault",
     "RCD_Dev_Fault",
@@ -82,46 +183,83 @@ FAULT_2_BITS = (
     "GridRelayFault",
     "Other_DeviceFault",
 )
-FAULT_7_BITS = ("HmiEepromFault", "SciCommsFault", "Meter_Lost")
+FAULT_3_BITS = ("Eps_OCP", "BypassRelayFault")
+FAULT_4_BITS = (
+    "cFault_InvOcp",
+    "cFault_HwInvOcp",
+    "cFault_PvCurt",
+    "cFault_HwBusOvp",
+    "cFault_HwPvOcp",
+    "cFaultItalySelftest",
+    "cFault_PvNegCurt",
+    "Island error",
+    "PLL Error",
+    "Arc Device Fault",
+    "Inner Fan_DeviceFault",
+    "CT Lost",
+    "parallel fault",
+)
+FAULT_7_BITS = ("HmiEepromFault", "Meter1_Lost", "SciCommsFault", "Meter2_Lost", "Meter3_Lost")
+# Bit 7, id 120, is printed `44` in both of the table's columns: left without a name.
 FAULT_8_BITS = (
-    "BMS_Fault_VOLT",
-    "BMS_Fault_TEPR",
-    "BMS_Fault_IN_COM",
-    "BMS_Fault_DCOV",
-    "BMS_Fault_RV",
-    "BMS_Fault_RELAY",
-    "BMS_Fault_CELL",
-    "BMS_Fault_OTHER",
+    "BMS AD_AFE Fault",
+    "BMS Tepr Fault",
+    "BMS InCom Fault",
+    "BMS_Other_Fault",
+    "BMS PreChg Fault",
+    "BMS Relay Fault",
+    "BMS Cell Fault",
+    "",
+    "BMS Volt Fault",
+    "BMS OutCom Fault",
+    "BMS ISO Fault",
+    "BMS Check Fault",
 )
-FAULT_9_BITS = tuple(
-    "BMS_Protect_" + name
-    for name in (
-        "PRE_CHG",
-        "CHG_OV",
-        "DSG_UV",
-        "CHG_OT",
-        "CHG_UT",
-        "DSG_OT",
-        "DSG_UT",
-        "DSG_OC",
-        "CHG_OC",
-        "OCD",
-        "DSG_USOC",
-        "OFFLINE",
-        "OVD",
-        "OTD",
-        "OSOP",
-        "NC_FAULT",
-    )
+# Bits 4-5 and 6-7 carry the same names and the same Chinese text in the table.
+FAULT_9_BITS = (
+    "BMS Protect LV",
+    "BMS Protect OV",
+    "",
+    "",
+    "BMS Prot TemLow",
+    "BMS Prot TemHigh",
+    "BMS Prot TemLow",
+    "BMS Prot TemHigh",
+    "BMS Prot ChgOC",
+    "BMS Prot DsgOC",
+    "BMS_Prot_TemDiff",
+    "BMS_Protect_AD_AFE",
+    "BMS_Protect_Hard_OC",
 )
-FAULT_10_BITS = tuple("BMS_Alarm_" + name[len("BMS_Protect_") :] for name in FAULT_9_BITS)
+FAULT_10_BITS = (
+    "BMS_Alarm_DSG_UV",
+    "BMS_Alarm_CHG_OV",
+    "",
+    "",
+    "BMS_Alarm_CHG_UT",
+    "BMS_Alarm_CHG_OT",
+    "BMS_Alarm_DSG_UT",
+    "BMS_Alarm_DSG_OT",
+    "BMS_Alarm_CHG_OC",
+    "BMS_Alarm_DSG_OC",
+    "BMS_Alarm_TemDiff",
+)
 
-FAULT_BIT_NAMES = {11060: FAULT_1_BITS, 11061: FAULT_2_BITS, 11066: FAULT_7_BITS, 11067: FAULT_8_BITS, 11068: FAULT_9_BITS, 11069: FAULT_10_BITS}
+FAULT_BIT_NAMES = {
+    11060: FAULT_1_BITS,
+    11061: FAULT_2_BITS,
+    11062: FAULT_3_BITS,
+    11063: FAULT_4_BITS,
+    11066: FAULT_7_BITS,
+    11067: FAULT_8_BITS,
+    11068: FAULT_9_BITS,
+    11069: FAULT_10_BITS,
+}
 
 
 def battery_status_text(word: int) -> str:
     """The battery status word as text: the mode and the request flags that are set."""
-    text = BATTERY_MODES.get(word & BATTERY_STATUS_MODE_MASK, f"reserved ({word & BATTERY_STATUS_MODE_MASK})")
+    text = BATTERY_MODES.get(word & BATTERY_STATUS_MODE_MASK, unknown_text(word & BATTERY_STATUS_MODE_MASK))
     if word & (1 << BATTERY_STATUS_FORCED_CHARGE_BIT):
         text += ", forced charge request"
     if word & (1 << BATTERY_STATUS_BALANCE_CHARGE_BIT):
@@ -220,7 +358,7 @@ LIVE: tuple[Register, ...] = (
     *_phase_powers(11110, "consumption_power", "Consumption power", Kind.I16),
 )
 
-# The undocumented 32-bit block: the power values of LIVE again, under the same keys, so that its readings replace
+# The 32-bit block, in V0.36 only: the power values of LIVE again, under the same keys, so that its readings replace
 # the 16-bit ones. Verified against them on this unit; not in ALL_REGISTERS.
 POWER_32BIT: tuple[Register, ...] = (
     Register(11124, "battery_power", "Battery power", Kind.I32, 1, "W"),
@@ -260,8 +398,8 @@ SETTINGS: tuple[Register, ...] = (
     Register(20004, "rtc_hour", "Clock hour", Kind.U16, diagnostic=True, max_age_s=HOUR_S),
     Register(20005, "rtc_minute", "Clock minute", Kind.U16, diagnostic=True, max_age_s=MINUTE_S),
     Register(20006, "rtc_second", "Clock second", Kind.U16, diagnostic=True, max_age_s=CLOCK_SECONDS_MAX_AGE_S),
-    Register(20007, "language", "Language", Kind.U16, diagnostic=True),
-    Register(20008, "grid_code", "Grid code", Kind.U16, diagnostic=True),
+    Register(20007, "language", "Language", Kind.ENUM, enum=LANGUAGES, diagnostic=True),
+    Register(20008, "grid_code", "Grid code", Kind.ENUM, enum=GRID_CODES, diagnostic=True),
     Register(20009, "meter1_address", "Meter 1 address", Kind.U16, diagnostic=True),
     Register(20010, "meter2_address", "Meter 2 address", Kind.U16, diagnostic=True),
     Register(20011, "meter3_address", "Meter 3 address", Kind.U16, diagnostic=True),
@@ -277,10 +415,10 @@ SETTINGS: tuple[Register, ...] = (
     Register(20107, "ground_connect_check", "Ground connect check", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(20108, "phase_unbalance", "Phase unbalance", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(20109, "bypass_relay", "Bypass relay", Kind.ENUM, enum=ENABLED, diagnostic=True),
-    Register(20110, "setting_20110", "Setting 20110", Kind.U16, diagnostic=True, disabled=True),
-    Register(20111, "setting_20111", "Setting 20111", Kind.U16, diagnostic=True, disabled=True),
-    Register(20112, "setting_20112", "Setting 20112", Kind.U16, diagnostic=True, disabled=True),
-    Register(20113, "setting_20113", "Setting 20113", Kind.U16, diagnostic=True, disabled=True),
+    Register(20110, "hot_standby", "Hot standby", Kind.ENUM, enum=ENABLED, diagnostic=True),
+    Register(20111, "meter2_enabled", "Meter 2", Kind.ENUM, enum=ENABLED, diagnostic=True),
+    Register(20112, "meter3_enabled", "Meter 3", Kind.ENUM, enum=ENABLED, diagnostic=True),
+    Register(20113, "battery_model_setting", "Battery model setting", Kind.ENUM, enum=BATTERY_MODELS_SET, diagnostic=True),
     Register(21000, "work_mode", "Work mode", Kind.ENUM, enum=WORK_MODES, diagnostic=True),
     Register(21016, "max_charge_current", "Max charge current", Kind.U16, 10, "A", diagnostic=True),
     Register(21017, "max_discharge_current", "Max discharge current", Kind.U16, 10, "A", diagnostic=True),
@@ -357,9 +495,11 @@ PROTECTION: tuple[Register, ...] = (
     Register(23106, "pu_p4", "P(u) P4", Kind.U16, 1, "%", diagnostic=True),
     Register(23107, "pu_delay", "P(u) delay", Kind.U16, 1, "s", diagnostic=True),
     Register(23108, "pu_decline_gradient", "P(u) power decline gradient", Kind.U16, 1, "%/s", diagnostic=True),
+    Register(23109, "pu_tau", "P(u) tau", Kind.U16, 1, "s", diagnostic=True),
     Register(23200, "reactive_mode", "Reactive power mode", Kind.ENUM, enum=REACTIVE_MODES, diagnostic=True),
     Register(23201, "fixed_pf", "Fixed power factor", Kind.I16, 100, "", diagnostic=True),
-    Register(23202, "fixed_q", "Fixed reactive power", Kind.I16, 1, "var", diagnostic=True),
+    # Gain 0.1 in V0.36, each count 10 var; V1.00 has gain 1.
+    Register(23202, "fixed_q", "Fixed reactive power", Kind.I16, 1, "var", step=10, diagnostic=True),
     Register(23203, "cosphi_lock_in_voltage", "Cos phi (P) lock-in voltage", Kind.U16, 10, "V", diagnostic=True),
     Register(23204, "cosphi_lock_out_voltage", "Cos phi (P) lock-out voltage", Kind.U16, 10, "V", diagnostic=True),
     Register(23205, "cosphi_pf1", "Cos phi (P) PF1", Kind.I16, 100, "", diagnostic=True),
@@ -381,6 +521,9 @@ PROTECTION: tuple[Register, ...] = (
     Register(23221, "qu_q3", "Q(U) Q3", Kind.I16, 100, "%", diagnostic=True),
     Register(23222, "qu_v4", "Q(U) V4", Kind.U16, 1, "%Un", diagnostic=True),
     Register(23223, "qu_q4", "Q(U) Q4", Kind.I16, 100, "%", diagnostic=True),
+    Register(23224, "qu_tau", "Q(U) tau", Kind.U16, 1, "s", diagnostic=True),
+    # V0.36 prints unit 100 and gain 1, range 0.4-1; this unit reads 40.
+    Register(23225, "min_cosphi", "Minimum cos phi", Kind.U16, 100, "", diagnostic=True),
     Register(23300, "uvrt_enable", "UVRT enable", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(23301, "ovrt_enable", "OVRT enable", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(23302, "uvrt_v1", "UVRT V1", Kind.U16, 1, "%Un", diagnostic=True),
@@ -397,19 +540,36 @@ PROTECTION: tuple[Register, ...] = (
     Register(23313, "ovrt_t3", "OVRT T3", Kind.U16, 1, "ms", step=10, diagnostic=True),
     Register(23314, "zero_current_under_voltage", "Zero current under-voltage threshold", Kind.U16, 1, "%Un", diagnostic=True),
     Register(23315, "zero_current_over_voltage", "Zero current over-voltage threshold", Kind.U16, 1, "%Un", diagnostic=True),
+    Register(23316, "zero_current_mode", "Zero current mode", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(23400, "rocof_enable", "ROCOF enable", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(23401, "rocof_threshold", "ROCOF threshold", Kind.U16, 10, "Hz/s", diagnostic=True),
 )
 
-UNDOCUMENTED: tuple[Register, ...] = (
-    Register(20114, "register_20114", "Register 20114", Kind.U16, diagnostic=True),
+# 11121-11123, in V0.36. Renac's cloud asks for them with a bad CRC, so no inverter has been seen to answer.
+METER_CURRENT: tuple[Register, ...] = tuple(_phases(11121, "meter1_current", "Meter 1 current", Kind.I16, 100, "A"))
+
+# Registers V1.00 lacks that Renac's cloud reads and this unit answers: V0.36's later additions, and three it does not
+# list either. Older firmware may lack them (V0.36: 10183 reads 0 "or no response" on an N3-HV). 11114-11118, read
+# with 11119, are the firmware versions again and not decoded.
+EXTRA: tuple[Register, ...] = (
+    Register(10183, "model_type", "Model type", Kind.ENUM, enum=MODEL_TYPES, diagnostic=True),
+    Register(10184, "bms_hardware_version", "BMS hardware version", Kind.VERSION, diagnostic=True),
+    Register(10185, "bms_protocol_version", "BMS protocol version", Kind.VERSION, diagnostic=True),
+    Register(11119, "parallel_mode", "Parallel mode", Kind.ENUM, enum=PARALLEL_MODES, diagnostic=True),
+    # 0-8 a slave's number, 0x55 not a slave.
+    Register(11120, "slave_id", "Slave ID", Kind.U16, diagnostic=True),
+    Register(20114, "battery_model", "Battery model", Kind.ENUM, enum=BATTERY_MODELS_SHOWN, diagnostic=True),
+    Register(20115, "rcr", "RCR", Kind.ENUM, enum=ENABLED, diagnostic=True),
+    Register(20116, "parallel_master", "Parallel master", Kind.ENUM, enum=PARALLEL_MODES, diagnostic=True),
+    Register(20122, "eps_mode", "Backup mode (EPS)", Kind.ENUM, enum=ENABLED, diagnostic=True),
     Register(20130, "register_20130", "Register 20130", Kind.U16, diagnostic=True),
-    Register(50028, "register_50028", "Register 50028", Kind.U16, diagnostic=True),
+    # Only in V0.36's change log, without its values.
+    Register(50028, "meter1_ct_direction", "Meter 1 CT direction", Kind.U16, diagnostic=True),
     Register(50029, "register_50029", "Register 50029", Kind.U16, diagnostic=True),
     Register(50030, "register_50030", "Register 50030", Kind.U16, diagnostic=True),
 )
 
 # Every register with a key of its own; POWER_32BIT shares the keys of LIVE and is left out.
-ALL_REGISTERS: tuple[Register, ...] = IDENTITY + LIVE + ENERGY + SETTINGS + PROTECTION + UNDOCUMENTED
+ALL_REGISTERS: tuple[Register, ...] = IDENTITY + LIVE + METER_CURRENT + ENERGY + SETTINGS + PROTECTION + EXTRA
 
 REGISTERS_BY_KEY: dict[str, Register] = {register.key: register for register in ALL_REGISTERS}

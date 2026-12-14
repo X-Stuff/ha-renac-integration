@@ -67,7 +67,7 @@ RELAY_BATTERY = ("relay_battery", "relay_battery_voltage")
 # The live group's registers by part; the tab's Inverter list is the AC parts together.
 GRID = per_phase("grid_voltage") + per_phase("grid_frequency")
 INVERTER_AC = per_phase("inverter_current") + with_phases("inverter_power")
-METERS = with_phases("meter1_power") + with_phases("meter2_power") + with_phases("meter3_power")
+METERS = with_phases("meter1_power") + per_phase("meter1_current") + with_phases("meter2_power") + with_phases("meter3_power")
 HOUSE = with_phases("consumption_power")
 EPS = per_phase("eps_voltage") + per_phase("eps_current") + with_phases("eps_power") + ["eps_frequency"]
 INVERTER = GRID + INVERTER_AC + METERS + HOUSE + EPS

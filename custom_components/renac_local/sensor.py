@@ -4,7 +4,7 @@ Shown as one: the sixteen fault words as `Faults`; the six clock registers as `C
 power whose sum means something as that sum, the phases as attributes, its per-phase sensors disabled by default
 (Inverter and backup power have no register for the sum: it is worked out); the PV power, the sum of the two strings,
 which stay sensors too; the battery status as its mode, the request flags as attributes. A quantity whose sum means
-nothing stays per phase, only Grid voltage enabled by default. The device shows the model, the serial and the
+nothing stays per phase, only Grid voltage and Meter 1 current enabled by default. The device shows the model, the serial and the
 firmware; the connection states and the battery's flags are binary sensors. The two ways in, the cloud relay (server
 mode) and TCP polling (client mode), are diagnostic sensors of their own, each off, standing by or in use.
 
@@ -34,7 +34,7 @@ from .relay_battery import RelayBattery
 from .renac_protocol import REGISTERS_BY_KEY, Kind, Register, Source
 from .renac_protocol.energy_counter import EnergyCounter
 from .renac_protocol.register_table import BATTERY_MODES, BATTERY_STATUS_BALANCE_CHARGE_BIT, BATTERY_STATUS_FORCED_CHARGE_BIT, BATTERY_STATUS_MODE_MASK
-from .renac_protocol.registers import CLOCK_KEYS, FAULT_WORD_ADDRESSES, PHASES, fault_summary
+from .renac_protocol.registers import CLOCK_KEYS, FAULT_WORD_ADDRESSES, PHASES, fault_summary, unknown_text
 
 # The three-phase powers shown as the sum of their phases.
 PHASE_SUMS = ("inverter_power", "eps_power", "meter1_power", "meter2_power", "meter3_power", "consumption_power")
@@ -43,8 +43,8 @@ PHASE_SUMS = ("inverter_power", "eps_power", "meter1_power", "meter2_power", "me
 METER_POWER = "meter1_power"
 # The two PV strings' powers, summed as the PV power; the strings stay sensors of their own as well.
 PV_POWERS = {"pv1": "pv1_power", "pv2": "pv2_power"}
-# The per-phase quantities enabled by default.
-PHASES_SHOWN = ("grid_voltage",)
+# The per-phase quantities enabled by default; Meter 1 current's group is off by default.
+PHASES_SHOWN = ("grid_voltage", "meter1_current")
 BATTERY_STATUS_KEY = "battery_status"
 
 DEVICE_CLASSES = {
@@ -61,6 +61,13 @@ DEVICE_CLASSES = {
 NUMBERS = (Kind.U16, Kind.I16, Kind.U32, Kind.I32)
 # A state is at most 255 characters.
 STATE_LENGTH = 255
+BATTERY_MODE_STATES = [slugify(mode) for mode in BATTERY_MODES.values()]
+
+
+def with_state(options: list[str], state: str | None) -> list[str]:
+    """An enum's options, and its state when that is not one of them: a value without a name, `Unknown(n)`, which HA
+    takes only as an option."""
+    return options if state is None or state in options else [*options, state]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: RenacConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
@@ -96,8 +103,8 @@ def sensors(device: InverterDevice) -> list[RenacEntity]:
 class RegisterSensor(RegisterEntity, SensorEntity):
     """One register: a number with its unit, an enum, or a text. An enum's state is the table's name as a key,
     lowercase with underscores, the form HA wants for the icons' and translations' state keys; the name itself is the
-    translation. A per-phase one is disabled by default but Grid voltage, and those the phase sections show while they
-    are on."""
+    translation. A value the table has no name for is `Unknown(n)`, n the value. A per-phase one is disabled by default
+    but those of PHASES_SHOWN, and those the phase sections show while they are on."""
 
     def __init__(self, device: InverterDevice, register: Register) -> None:
         base, _, phase = register.key.rpartition("_")
@@ -113,7 +120,7 @@ class RegisterSensor(RegisterEntity, SensorEntity):
                 self._attr_state_class = SensorStateClass.MEASUREMENT
         elif register.enum is not None:
             self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_options = [slugify(name) for name in register.enum.values()]
+            self.names = [slugify(name) for name in register.enum.values()]
 
     @property
     def native_value(self) -> float | int | str | None:
@@ -123,9 +130,19 @@ class RegisterSensor(RegisterEntity, SensorEntity):
         if self.register.kind in NUMBERS:
             return reading.value
         if self.register.enum is not None:
-            # A value the table has no name for is unknown.
-            return slugify(reading.text) if reading.text in self.register.enum.values() else None
+            return self.enum_state()
         return reading.text
+
+    @property
+    def options(self) -> list[str] | None:
+        return with_state(self.names, self.enum_state()) if self.register.enum is not None else None
+
+    def enum_state(self) -> str | None:
+        """The table's name as a key; a value the table has no name for as its text, `Unknown(n)`."""
+        reading = self.reading
+        if reading is None or self.register.enum is None:
+            return None
+        return slugify(reading.text) if reading.text in self.register.enum.values() else reading.text
 
 
 class SumSensor(RenacEntity, SensorEntity):
@@ -261,16 +278,21 @@ class ClockSensor(RenacEntity, SensorEntity):
 
 
 class BatteryStatusSensor(RegisterEntity, SensorEntity):
-    """The battery's mode, its request flags as attributes."""
+    """The battery's mode, `Unknown(n)` for a reserved one, its request flags as attributes."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [slugify(mode) for mode in BATTERY_MODES.values()]
 
     @property
     def native_value(self) -> str | None:
         reading = self.reading
-        mode = BATTERY_MODES.get(reading.words[0] & BATTERY_STATUS_MODE_MASK) if reading is not None else None
-        return slugify(mode) if mode is not None else None
+        if reading is None:
+            return None
+        mode = reading.words[0] & BATTERY_STATUS_MODE_MASK
+        return slugify(BATTERY_MODES[mode]) if mode in BATTERY_MODES else unknown_text(mode)
+
+    @property
+    def options(self) -> list[str]:
+        return with_state(BATTERY_MODE_STATES, self.native_value)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
