@@ -10,8 +10,8 @@ refused, the client does. A module that connects during a client update waits fo
 The identity read decides a connection: ours, or none learned yet, and its block is stored in the inverter like any
 other, the serial learned (`on_serial_learned`); another inverter's, and the connection is refused, nothing stored, the
 reason kept (`Session.refused`, `client_refused`); no reply, and the server session is checked again later, the client
-at its next update. A reading keeps its value until a read of its group fails: with no way in, once one was tried, the
-due groups fail, "no connection"; before the first update nothing fails. With `clear_on_session_end` the inverter is
+at its next update. A reading keeps its value until the read of its range fails: with no way in, once one was tried,
+the due groups fail, "no connection"; before the first update nothing fails. With `clear_on_session_end` the inverter is
 cleared when a module session ends, as at the start, and a serial learned in this run forgotten: the tool's way. The
 poller never writes to the inverter on its own.
 """
@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -222,6 +222,12 @@ class Poller:
         connection is closed at the loop's next step."""
         self.inverter.live_mode = on
         LOGGER.info("live mode %s", "on" if on else "off")
+        self._wake.set()
+
+    def set_keys_in_use(self, keys: Iterable[str]) -> None:
+        """The registers in use now (inverter.py): a group none of them is in is not read; one that comes into use is
+        read at the loop's next step."""
+        self.inverter.keys_in_use = frozenset(keys)
         self._wake.set()
 
     @property

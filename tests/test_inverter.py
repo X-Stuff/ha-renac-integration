@@ -1,8 +1,8 @@
 """The inverter on its own and with groups read through a connection to the mock relay: the schedule (what is due when,
 live mode, intervals, failures, the group of an address), groups read and their words stored, the readings decoded on
-demand with the power32 group standing in and falling back, a refused block, a lost connection, failures recorded and
-logged; the words for the cloud session and their ages, written words, forgetting and clearing; the table against the
-groups."""
+demand with the power32 group standing in and falling back, a refused block hiding only its own readings, a read not
+answered sent once more, a lost connection, failures recorded and logged; the words for the cloud session and their
+ages, written words, forgetting and clearing; the table against the groups."""
 
 from __future__ import annotations
 
@@ -106,6 +106,17 @@ def test_configured_intervals_and_enabled_groups() -> None:
     assert inverter.due(10.0) == [ENERGY_GROUP]
 
 
+def test_an_enabled_group_is_read_only_while_one_of_its_registers_is_in_use() -> None:
+    inverter = Inverter()
+    enabled = [group for group in GROUPS if group.enabled]
+    # Unknown keys in use, the tools: every enabled group.
+    assert inverter.due(0.0) == enabled
+    inverter.keys_in_use = frozenset({LIVE_GROUP.registers[0].key, POWER32_GROUP.registers[0].key})
+    assert inverter.due(0.0) == [LIVE_GROUP]
+    inverter.keys_in_use = frozenset()
+    assert inverter.due(0.0) == [] and inverter.seconds_until_due(0.0) is None
+
+
 def test_a_failed_group_is_retried_after_the_retry_wait_or_its_interval_when_shorter() -> None:
     inverter = Inverter()
     inverter.store_result(GroupResult(IDENTITY_GROUP, error="no reply", finished_at=100.0))
@@ -176,20 +187,46 @@ async def test_the_power32_group_stands_in_for_the_live_values_and_falls_back_wh
         assert inverter.readings()[register.key] == reading_of(relay.words, register.key), register.key
 
 
-async def test_a_refused_block_fails_its_group_keeps_the_blocks_before_it_and_hides_its_readings(relay: MockRelay, client: Connection) -> None:
+async def test_a_refused_block_hides_only_its_own_readings_and_the_group_goes_on(relay: MockRelay, client: Connection) -> None:
     extra = GROUPS_BY_KEY["extra"]
-    last = extra.ranges[-1]
-    relay.replies[build_read_request(last.address, last.count)] = ILLEGAL_ADDRESS
+    first, last = extra.ranges[0], extra.ranges[-1]
+    relay.replies[build_read_request(first.address, first.count)] = ILLEGAL_ADDRESS
     inverter = Inverter(enabled={"extra": True})
     results = await read_due(inverter, client)
     by_key = {result.group.key: result for result in results}
-    assert not by_key["extra"].ok
-    first = extra.ranges[0]
-    assert inverter.valid_words(first.address, first.count) == words_of(relay.words, first.address, first.count)
-    assert inverter.valid_words(last.address, last.count) is None
-    assert inverter.readings_of(extra) == {} and "battery_model" not in inverter.readings()
+    assert not by_key["extra"].ok and f"{first.address} x{first.count}" in (by_key["extra"].error or "")
+    assert inverter.valid_words(first.address, first.count) is None
+    assert inverter.valid_words(last.address, last.count) == words_of(relay.words, last.address, last.count)
+    shown = {reading.register.address for reading in inverter.readings_of(extra).values()}
+    assert shown == {register.address for register in extra.registers if not first.covers(register.address)}
     assert all(result.ok for key, result in by_key.items() if key != "extra")
     assert not inverter.is_due(extra, by_key["extra"].finished_at + 1)
+
+
+async def test_a_read_not_answered_is_sent_once_more_after_the_backoff(relay: MockRelay, client: Connection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("renac_protocol.group_reader.TIMEOUT_BACKOFF_S", 0.05)
+    first = LIVE_GROUP.ranges[0]
+    request = build_read_request(first.address, first.count)
+    # The connection's own attempts, then one more after the backoff.
+    attempts = client.retries + 1
+    sent: list[ModbusFrame] = []
+
+    def answer_after_the_backoff(frame: ModbusFrame) -> None:
+        # Called before the relay decides on a reply: the send after the backoff is answered.
+        if frame.raw == request:
+            sent.append(frame)
+            if len(sent) == attempts + 1:
+                relay.drop.discard(request)
+
+    relay.drop.add(request)
+    relay.on_request = answer_after_the_backoff
+    assert (await read_group(client, LIVE_GROUP)).ok and len(sent) == attempts + 1
+    # Not answered after the backoff either: the group fails.
+    sent.clear()
+    relay.on_request = sent.append
+    relay.drop.add(request)
+    result = await read_group(client, LIVE_GROUP)
+    assert "11000 x114" in (result.error or "") and len(sent) == 2 * attempts
 
 
 async def test_a_lost_connection_fails_the_group_being_read(relay: MockRelay, client: Connection) -> None:

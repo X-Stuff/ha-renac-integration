@@ -23,9 +23,12 @@ class RenacEntity(CoordinatorEntity[InverterDevice]):
     """One entity of the entry's device, its unique id the entry's id and `key`; its name is the register table's
     until the names are translated. `key` is its translation key as well, which icons.json and the dashboard know
     it by. It follows the device's updates, or those of `coordinator` when the entity has one of its own, the relay's
-    battery."""
+    battery. While it is in Home Assistant, which adds only enabled entities, the registers it shows (`register_keys`)
+    are in use: their groups are read (InverterDevice.use_registers)."""
 
     _attr_has_entity_name = True
+    # The keys of the registers the entity shows; none for one that shows no register.
+    register_keys: tuple[str, ...] = ()
 
     def __init__(
         self,
@@ -52,6 +55,14 @@ class RenacEntity(CoordinatorEntity[InverterDevice]):
     def readings(self) -> dict[str, Reading]:
         return self.device.data
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.device.use_registers(self, self.register_keys)
+
+    async def async_will_remove_from_hass(self) -> None:
+        self.device.stop_using_registers(self)
+        await super().async_will_remove_from_hass()
+
 
 class RegisterEntity(RenacEntity):
     """The entity of one register: available while its group's last read gave it."""
@@ -59,6 +70,7 @@ class RegisterEntity(RenacEntity):
     def __init__(self, device: InverterDevice, register: Register, *, enabled: bool = True) -> None:
         super().__init__(device, register.key, register.name, diagnostic=register.diagnostic, enabled=enabled and not register.disabled)
         self.register = register
+        self.register_keys = (register.key,)
 
     @property
     def available(self) -> bool:

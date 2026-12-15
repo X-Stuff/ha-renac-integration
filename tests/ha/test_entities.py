@@ -1,16 +1,18 @@
 """The entities and the diagnostics, client mode through the mock relay: the readings shown, the values shown as one,
-the defaults of the per-phase sensors, an entity unavailable while its group's last read failed; the live-mode switch;
-the diagnostics with the inverter's serial redacted."""
+the defaults of the per-phase sensors, an entity unavailable while its group's last read failed, the registers an
+enabled entity shows in use; the live-mode switch; the diagnostics with the inverter's serial redacted."""
 
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.renac_local.const import DOMAIN
@@ -75,6 +77,41 @@ async def test_the_entities_show_the_readings_until_their_group_fails(hass: Home
         await hass.async_block_till_done()
         assert (state("pv1_voltage"), state("inverter_power"), state("faults")) == ("unavailable",) * 3
         assert float(state("pv_energy")) == readings["pv_energy"].value
+    finally:
+        await relay.stop()
+
+
+async def test_an_enabled_entity_puts_the_registers_it_shows_in_use(hass: HomeAssistant, socket_enabled: None, identity: Identity) -> None:
+    words = initial_words(identity)
+    # Meter 1 current L1-L3 1.23, -0.45 and 3.00 A.
+    words.update({11121: 123, 11122: 0x10000 - 45, 11123: 300})
+    relay = MockRelay(words, latency_s=0.005)
+    await relay.start()
+    try:
+        config = entry(client=relay.port, serial=identity.inverter_serial)
+        device = await set_up(hass, config)
+        await wait_until(lambda: groups_shown(device))
+        registry = er.async_get(hass)
+
+        def registered(key: str) -> er.RegistryEntry:
+            entity = registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, f"{config.entry_id}_{key}") or "")
+            assert entity is not None, key
+            return entity
+
+        # Meter 1 current's phases, all there and disabled, no sum: their registers not in use.
+        keys = [f"meter1_current_{phase}" for phase in ("l1", "l2", "l3")]
+        assert all(registered(key).disabled_by is er.RegistryEntryDisabler.INTEGRATION for key in keys)
+        assert registry.async_get_entity_id("sensor", DOMAIN, f"{config.entry_id}_meter1_current") is None
+        assert not set(keys) & (device.inverter.keys_in_use or set())
+        # L1 enabled: the entry reloads, its register is in use and shown; the others stay disabled and out of use.
+        registry.async_update_entity(registered(keys[0]).entity_id, disabled_by=None)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=RELOAD_AFTER_UPDATE_DELAY + 1))
+        await hass.async_block_till_done()
+        await wait_until(lambda: keys[0] in config.runtime_data.data)
+        await hass.async_block_till_done()
+        assert float(state_of(hass, config, "sensor", keys[0]).state) == 1.23
+        assert (config.runtime_data.inverter.keys_in_use or set()) & set(keys) == {keys[0]}
+        assert all(registered(key).disabled_by is not None for key in keys[1:])
     finally:
         await relay.stop()
 

@@ -116,7 +116,7 @@ python tools\relay_client.py w2b.local --json
 ```
 
 Groups: `identity`, `settings`, `live`, `energy` by default; `--all` adds
-`power32`, `meter_current`, `protection` and `extra`; `--full` adds the
+`power32`, `protection` and `extra`; `--full` adds the
 registers that are off by default (BMS detail, Meter 2 and 3). `--use-32bit`
 adds the `power32` group, the power values from the 32-bit block;
 its own table shows them, and when its read fails its table says so and

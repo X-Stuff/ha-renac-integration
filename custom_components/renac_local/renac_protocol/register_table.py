@@ -545,8 +545,9 @@ PROTECTION: tuple[Register, ...] = (
     Register(23401, "rocof_threshold", "ROCOF threshold", Kind.U16, 10, "Hz/s", diagnostic=True),
 )
 
-# 11121-11123, in V0.36. Renac's cloud asks for them with a bad CRC, so no inverter has been seen to answer.
-METER_CURRENT: tuple[Register, ...] = tuple(_phases(11121, "meter1_current", "Meter 1 current", Kind.I16, 100, "A"))
+# 11121-11123, in V0.36, read by the live group. Renac's cloud asks for them with a bad CRC; this unit answers them.
+# Off by default.
+METER_CURRENT: tuple[Register, ...] = tuple(_phases(11121, "meter1_current", "Meter 1 current", Kind.I16, 100, "A", disabled=True))
 
 # Registers V1.00 lacks that Renac's cloud reads and this unit answers: V0.36's later additions, and three it does not
 # list either. Older firmware may lack them (V0.36: 10183 reads 0 "or no response" on an N3-HV). 11114-11118, read

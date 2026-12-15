@@ -62,7 +62,7 @@ trace.
 | `Connection` | one request at a time with its reply matched; `hold()`; `on_unsolicited` for frames that answer no request |
 | `dial()` | client mode's way in: connect, and allow the first reply 15 s while the relay brings its BLE link up |
 | `Listener` | server mode's port; one session at a time, a new connection replaces the one before |
-| `read_group()` | a group's ranges in order, each a fn 3 read, into a `GroupResult`; the first failing range ends the group |
+| `read_group()` | a group's ranges in order, each a fn 3 read, into a `GroupResult`; a refused range is recorded and the group goes on; a range not answered is sent once more after 10 s, then it, or a lost connection, ends the group |
 | `Inverter` | the schedule, the raw words with their times, each group's last result; no I/O; readings decoded on demand |
 | `CloudSession` | one per module session: connects to the cloud, answers or forwards its requests, applies the write policy |
 | `Poller` | the one loop: what is sent, when, through which connection; server first, the client while the module is away |
@@ -95,25 +95,48 @@ after a timeout, since a repeated write would reach the inverter twice.
 | Group | Registers | Default | Live mode |
 |---|---|---|---|
 | identity | 10000×32 (model, serial), 10176×6 (versions), 10032×16, 10048×80, 10128×48 (BMS serials, not decoded; read in the cloud's shapes so the state can answer its reads) | at connect, then daily | — |
-| live | 11000×114 | 30 s | 5 s |
+| live | 11000×114; 11121×3, Meter 1's current of each phase (V0.36 only; this unit answers it, the cloud's own request for it has a bad CRC), its three entities disabled by default | 30 s | 5 s |
 | power32 (off by default) | 11124×34, the 32-bit copies of the battery, meter and consumption powers (V0.36 only), under the live group's keys: its readings stand in for the 16-bit ones while its last read succeeded | 30 s | 5 s |
-| meter_current (off by default) | 11121×3, Meter 1's current of each phase (V0.36 only). The cloud's request for it has a bad CRC, so no inverter has been seen to answer it | 30 s | 5 s |
 | energy | 14000×27 | 5 min | 60 s |
 | settings | 20000×1, 20001×6 (the clock), 20007×7, 20100×14, 21000×1, 21016×6 | 1 h | — |
 | protection (off by default) | 22000×9, 22100×11, 22200×10, 23000×11, 23100×10, 23200×26, 23300×17, 23400×2 | 24 h | — |
 | extra (off by default) | 10183×3, 11114×7, 20114×1, 20115×1, 20116×1, 20122×1, 20130×1, 50028×1, 50029×1, 50030×1: the registers V1.00 lacks, in the cloud's shapes, each answered by this unit; older firmware may lack them | 1 h | — |
 
-The groups on by default read V1.00's blocks, in the cloud's shapes
-(20100×14 takes V0.36's 20110–20113 with it). Any other range is in a group
-that is off by default: the first range that fails ends its group, and a
-failed group's entities are unavailable, so a register older firmware lacks
-must not take the settings or the live values with it.
+The identity, settings and energy groups read V1.00's blocks, in the
+cloud's shapes (20100×14 takes V0.36's 20110–20113 with it); the live group
+too, and Meter 1's current as a read of its own: a register V0.36 adds is
+never put into a V1.00 block's read, as the inverter refuses a whole read
+for one register it lacks. **A failed read hides only its own registers**:
+their entities are unavailable until it is read again, the group's other
+reads stay shown. A read the inverter refuses (an exception reply) is
+recorded and the group goes on to its next read, the link being fine. **A
+read not answered**, after the connection's own retry, is sent once more
+after 10 s (`TIMEOUT_BACKOFF_S`): the cloud can keep the module busy for a
+while, and the entities keep their values meanwhile; not answered again,
+or the connection lost, it ends the group, and the reads after it are not
+shown either until the group is read again.
+
+**Only the groups in use are read.** A group that is on (by default or by
+its switch) is read only while one of its registers is in use: shown by an
+entity that is in HA, the device's (model, serial, firmware), or a fault
+word (the fault log needs them). HA adds only enabled entities, so a group
+whose entities are all disabled is not read. Each entity names the
+registers it shows (`register_keys`): its own; a sum its parts' too; the
+phase estimates their meter power; Faults the sixteen words; Clock the six
+clock words. An entity added says so to the device, one removed too
+(`use_registers`, `stop_using_registers`), and the poller's loop wakes, so
+a group that comes into use is read at once. Enabling an entity reloads
+the entry after 30 s (HA's own rule); disabling one takes it out of HA at
+once. Until the entities come, only the device's registers and the fault
+words are read. The rule is per group: the live group is always in use,
+so its read of Meter 1 current goes with it, its entities disabled or not.
+The tools, without entities, read every group that is on.
 
 One schedule per inverter, whichever way the updates go. A client update:
 dial, the identity read, the due groups in the order identity, settings,
-live, power32, meter_current, energy, then the groups that became due
-meanwhile, each once per update, then close, unless live mode holds the
-connection. In server mode the module's session is permanent: the identity
+live, power32, energy, then the groups that became due meanwhile, each
+once per update, then close, unless live mode holds the connection. In
+server mode the module's session is permanent: the identity
 read at its start, then the groups on their timers.
 
 ## The poller's loop
@@ -191,10 +214,11 @@ read at its start, then the groups on their timers.
   its fix opens the entry's reconfigure. Unique id `<entry id>_<key>`,
   entity id `<domain>.renac_inverter_<NNN>_<key>` with `NNN` the serial's
   last three digits; HA keeps an id once registered.
-- **An entity is unavailable only while its group's last read failed** and
-  keeps its value otherwise: a module session that ends changes nothing
-  until the group is due; then the client reads it, or, with no way in, the
-  group fails.
+- **An entity is unavailable only while the read of its register failed**
+  in its group's last read, and keeps its value otherwise: a module session
+  that ends changes nothing until the group is due; then the client reads
+  it, or, with no way in, the group fails. A read not answered gets one
+  more try 10 s later first.
 - **Names** come from the register table, in English, not translated; each
   entity's translation key is its register key, for `icons.json` and the
   dashboard, not for a name. No name says "total": a sum of phases or
@@ -214,8 +238,10 @@ read at its start, then the groups on their timers.
   consumption power, backup power) is one enabled sensor, the sum, with the
   phases as attributes `l1`, `l2`, `l3`, its per-phase sensors disabled by
   default; a quantity whose sum means nothing stays per phase (grid voltage
-  and Meter 1 current enabled; grid frequency, inverter current and the
-  backup voltage, current and frequency disabled). PV power is PV1 plus PV2 with the
+  enabled; grid frequency, inverter current, Meter 1 current and the
+  backup voltage, current and frequency disabled). The phase currents' sum
+  is no current anywhere (they are 120° apart and partly reactive), so
+  Meter 1 current has no sum sensor. PV power is PV1 plus PV2 with the
   strings as attributes. Meter 2 and 3 are disabled by default; the entity
   registry keeps what the user enables.
 - **Each phase's grid export and import** are estimated by HA, since the
@@ -288,8 +314,8 @@ read at its start, then the groups on their timers.
 
 ## Live mode and the dashboard
 
-**Live mode** is a switch per inverter: on, the live, power32 and
-meter_current groups read every 5 s and energy every 60 s, and the client's connection is held
+**Live mode** is a switch per inverter: on, the live and power32 groups
+read every 5 s and energy every 60 s, and the client's connection is held
 between updates; it turns itself off after 1 minute by default, a look at
 the live values as the app's local screen gives. The device holds the
 auto-off timer; a reload starts with it off. Recorder load at 5 s × 15
@@ -488,7 +514,7 @@ the fake's port on 127.0.0.1, never a broadcast.
 | Server mode | port 20145, bind `0.0.0.0`; the cloud `germany.le-pv.com:20145`, DNS `8.8.8.8` |
 | Client mode | port 8899; connect timeout 10 s, first-reply timeout 15 s, quiet time 20 s |
 | Requests | reply timeout 3 s, one retry, 100 ms gap; settle time 1 s; a session's identity check retried after 10 s |
-| Groups | live 30 s, energy 5 min, settings 1 h, protection 24 h, identity daily; a failed group retried after 60 s; the words valid for three intervals |
+| Groups | live 30 s, energy 5 min, settings 1 h, protection 24 h, identity daily; a read not answered sent once more after 10 s; a failed group retried after 60 s; the words valid for three intervals |
 | Live mode | live 5 s, energy 60 s, auto-off 1 min |
 | Dashboard | phase sections off |
 | Fault log | entries kept a year, at most 10,000; saved 10 s after a change |

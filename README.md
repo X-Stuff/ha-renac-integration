@@ -179,6 +179,17 @@ dashboard; from your first change on, the integration leaves it alone.
 Configure, **Rebuild the Renac dashboard** builds it again, replacing
 your changes.
 
+**Entities that are off.** Some entities start turned off, for example
+**Meter 1 current L1** to **L3**. Turn one on in the device page; about 30 s later the integration reloads and shows it. When every
+entity of a group is off, the integration does not read that group.
+
+**When the inverter does not answer.** The integration asks again 10 s
+later, for example while the cloud keeps the module busy. The values stay
+meanwhile. Only when the second answer is missing too do the entities of
+that request turn unavailable, until the next read. When the inverter
+refuses a request, only that request's entities turn unavailable; the
+others stay.
+
 **The fault log.** Home Assistant writes down each fault the inverter
 raises, with its time, and keeps it for a year. A fault that stays on is
 written once; a fault that goes and comes back is written again. The
@@ -292,9 +303,9 @@ yourself: Developer tools, YAML, reload Automations.
 
 - **Settings:** how often the live data, the energy counters and the
   inverter settings are read; live mode's intervals and when it turns
-  itself off; the optional register groups, 32-bit powers, Meter 1
-  current, protection settings and extra registers; TCP polling's quiet time after
-  the cloud's requests; whether the cloud relay passes the cloud's writes
+  itself off; the optional register groups, 32-bit powers, protection
+  settings and extra registers; TCP polling's quiet time after the
+  cloud's requests; whether the cloud relay passes the cloud's writes
   to the inverter; the dashboard's section for each phase. Advanced,
   collapsed: the timeouts and a few more. Save restarts the connection
   with the new settings.

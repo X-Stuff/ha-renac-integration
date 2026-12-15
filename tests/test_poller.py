@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator
 import pytest
 
 from renac_protocol.frames import AA55Frame, ModbusFrame, build_read_request
-from renac_protocol.groups import ENERGY_GROUP, IDENTITY_GROUP, LIVE_GROUP
+from renac_protocol.groups import ENERGY_GROUP, GROUPS, IDENTITY_GROUP, LIVE_GROUP
 from renac_protocol.handshake import HANDSHAKE
 from renac_protocol.inverter import Inverter
 from renac_protocol.poller import Poller, Source
@@ -30,8 +30,11 @@ async def setup() -> AsyncIterator[PollerSetup]:
     await value.stop()
 
 
+DEFAULT_GROUPS = [group.key for group in GROUPS if group.enabled]
+
+
 def default_groups_done(poller: Poller) -> bool:
-    return all(key in poller.inverter.results for key in ("identity", "settings", "live", "energy"))
+    return all(key in poller.inverter.results for key in DEFAULT_GROUPS)
 
 
 def checked(poller: Poller) -> bool:
@@ -128,7 +131,7 @@ async def test_an_identity_read_without_a_reply_is_tried_again_and_fails_the_due
     module = setup.start_module()
     module.drop.add(IDENTITY_READ)
     # The read and its retry time out: the due groups fail with it.
-    await wait_until(lambda: len(poller.inverter.results) == 4)
+    await wait_until(lambda: len(poller.inverter.results) == len(DEFAULT_GROUPS))
     assert not checked(poller) and poller.inverter.readings() == {}
     assert all("the identity read failed" in (result.error or "") for result in poller.inverter.results.values())
     await wait_until(lambda: modbus_reads(module).count((10000, 32)) >= 2)
@@ -208,7 +211,7 @@ async def test_a_group_due_during_a_client_update_is_read_on_the_same_connection
     # The first update reads everything, the energy group last. The second, due by the live group, lasts longer than
     # what is left of the energy group's interval: the energy group is read on that connection, not on a dial of its own.
     await wait_until(lambda: relay_reads(relay).count((14000, 27)) >= 2)
-    assert relay.accepted == 2 and relay_reads(relay)[-3:] == [(10000, 32), (11000, 114), (14000, 27)]
+    assert relay.accepted == 2 and relay_reads(relay)[-4:] == [(10000, 32), (11000, 114), (11121, 3), (14000, 27)]
     assert poller.inverter.results["energy"].ok
 
 
@@ -231,7 +234,7 @@ async def test_live_mode_holds_the_clients_connection(setup: PollerSetup) -> Non
 
 async def test_a_client_without_its_endpoint_fails_every_due_group(setup: PollerSetup) -> None:
     poller = await setup.start_poller(server=False, client=free_port())
-    await wait_until(lambda: len(poller.inverter.results) == 4)
+    await wait_until(lambda: len(poller.inverter.results) == len(DEFAULT_GROUPS))
     assert all("connect to 127.0.0.1" in (result.error or "") for result in poller.inverter.results.values())
     assert poller.inverter.readings() == {} and poller.serial is None and "connect to 127.0.0.1" in (poller.client_error or "")
 

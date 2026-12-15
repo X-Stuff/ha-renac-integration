@@ -34,3 +34,5 @@ CLOUD_RETRY_S = (5.0, 10.0, 30.0, 60.0)
 STATE_AGE_INTERVALS = 3.0
 # A group that failed is tried again after this, or after its interval when that is shorter.
 FAILED_RETRY_S = 60.0
+# A group's read not answered, after the connection's own retries, is sent once more after this.
+TIMEOUT_BACKOFF_S = 10.0

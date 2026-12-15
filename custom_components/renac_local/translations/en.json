@@ -247,7 +247,6 @@
             "description": "Registers that are off by default. Turn one on and Save: its entities appear. Turn it off and Save: they go.",
             "data": {
               "power32": "32-bit powers",
-              "meter_current": "Meter 1 current",
               "protection": "Protection settings",
               "protection_interval_s": "Protection settings: read every",
               "extra": "Extra registers",
@@ -255,7 +254,6 @@
             },
             "data_description": {
               "power32": "The battery, meter and house powers as 32-bit values in place of the 16-bit ones, in the same entities. Other models may not have this block.",
-              "meter_current": "The current of each phase at Meter 1, read with the live data. It is not known yet if the inverter answers. If it does not, these entities stay unavailable and the log says so.",
               "protection": "The grid protection limits, read-only, as diagnostic entities.",
               "extra": "Newer registers, as diagnostic entities:\n- model type, BMS hardware and protocol versions,\n- parallel mode, slave ID, parallel master,\n- battery model, RCR, backup (EPS) mode,\n- Meter 1 CT direction,\n- three registers without a name.\nOlder firmware may not have them."
             }

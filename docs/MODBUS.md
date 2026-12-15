@@ -1063,9 +1063,10 @@ is Meter1_Lost (guess G14).
   run's 12 polls, none at midnight. It writes the plant's local time (UTC+3
   for this unit). How it picks the time zone is guess G10.
 - **11121 × 3, Meter 1's phase currents (V0.36)** — measured: the cloud's
-  request always carries a bad CRC (`9D F4`, correct `5C 34`), so 11121–11123
-  are never read in production, and it is not known whether this unit answers
-  them.
+  request always carries a bad CRC (`9D F4`, correct `5C 34`), so the cloud
+  never reads 11121–11123. **This unit answers them** (measured 2026-12-15,
+  `relay_client.py` through the BLE relay, right after `11000 × 114`):
+  `009f 007a 0077`, 1.59 / 1.22 / 1.19 A, with Meter 1 power 108 / 27 / 0 W.
 - **Identity 10000 × 32** — measured: read in the first poll of a connection
   only. The full list of reads is in `conversation4.raw`; PROTOCOL.md §7.2 has
   the first capture's.
@@ -1136,7 +1137,7 @@ All measured on this unit; meanings are guesses where marked.
 | 10186–10199 | — | never read | RSV |
 | 11114–11118 | inside 11114 × 7 | 121, 100, 203, 0, 0 | the five versions of 10176–10180 again: **confirmed**, equal in every session |
 | 11119–11120 | inside 11114 × 7 | 0, 0 | parallel mode Single; slave ID 0 (5.4) |
-| 11121–11123 | 11121 × 3, bad CRC | never answered | Meter 1 R/S/T current, A / 100 |
+| 11121–11123 | 11121 × 3, bad CRC | answered to a correct request: 159, 122, 119 (5.3) | Meter 1 R/S/T current, A / 100 |
 | 11124–11157 | 11124 × 34 | live | the 32-bit powers: **confirmed** (capture 3), table below |
 | 12000–12008 | — | never read | system values |
 | 20110–20116 | inside 20100 × 14; × 1 each from 20114 | 1, 0, 0, 254, 254, 0, 0 | hot standby, Meter 2 and 3, battery model set and shown, RCR, parallel master |

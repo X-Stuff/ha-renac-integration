@@ -1,11 +1,13 @@
 """One inverter as Home Assistant knows it: the words read from it and their times, the poll schedule, and each group's
 last result. No I/O: the poller stores what it read; `readings()` decodes on demand.
 
-The schedule: the groups, their intervals, the enabled set, live mode, each group's last read and the retry wait after
-a failed one. The words: the raw word of every register read or written, by address, with the time and how long it stays
-valid; the cloud session answers the cloud's reads from them while every register asked for is valid. The readings:
-decoded from the words, by key, the registers of every group in group order, a later group's key replacing an earlier
-one's; a group whose last read failed gives none, so its entities are unavailable. A failure is logged at warning level
+The schedule: the groups, their intervals, the enabled set, the keys in use, live mode, each group's last read and the
+retry wait after a failed one. An enabled group is read only while one of its registers is in use, when the caller
+says which are (`keys_in_use`); without that, every enabled group is read. The words: the raw word of every register
+read or written, by address, with the time and how long it stays valid; the cloud session answers the cloud's reads
+from them while every register asked for is valid. The readings: decoded from the words, by key, the registers of
+every group in group order, a later group's key replacing an earlier one's; a group whose last read failed gives only
+those of the ranges it read, so the entities of a failed range are unavailable. A failure is logged at warning level
 when new and at debug level while it repeats.
 """
 
@@ -54,6 +56,8 @@ class Inverter:
         self.intervals = {group.key: group.interval_s for group in self.groups} | dict(intervals or {})
         self.live_intervals = {group.key: group.live_interval_s for group in self.groups if group.live_interval_s is not None} | dict(live_intervals or {})
         self.enabled = {group.key: group.enabled for group in self.groups} | dict(enabled or {})
+        # The keys of the registers something uses; None: every enabled group is read.
+        self.keys_in_use: frozenset[str] | None = None
         self.live_mode = False
         self.age_intervals = age_intervals
         # Each group's last result, by key, and when its last read was (monotonic seconds); a group without one is due.
@@ -71,17 +75,23 @@ class Inverter:
             return self.live_intervals[group.key]
         return self.intervals[group.key]
 
+    def is_read(self, group: PollGroup) -> bool:
+        """True when the group is enabled and, if the keys in use are known, one of its registers is in use."""
+        if not self.enabled.get(group.key, False):
+            return False
+        return self.keys_in_use is None or any(register.key in self.keys_in_use for register in group.registers)
+
     def is_due(self, group: PollGroup, now: float) -> bool:
-        """True when the group is enabled and its wait since its last read is over, or it never ran."""
-        return self.enabled.get(group.key, False) and self._due_in(group, now) <= 0
+        """True when the group is read and its wait since its last read is over, or it never ran."""
+        return self.is_read(group) and self._due_in(group, now) <= 0
 
     def due(self, now: float) -> list[PollGroup]:
         """The due groups in cycle order."""
         return [group for group in self.groups if self.is_due(group, now)]
 
     def seconds_until_due(self, now: float) -> float | None:
-        """Seconds until the earliest enabled group is due, 0 when one is due now, None when no group is enabled."""
-        waits = [self._due_in(group, now) for group in self.groups if self.enabled.get(group.key, False)]
+        """Seconds until the earliest group read is due, 0 when one is due now, None when no group is read."""
+        waits = [self._due_in(group, now) for group in self.groups if self.is_read(group)]
         return min(waits) if waits else None
 
     def _due_in(self, group: PollGroup, now: float) -> float:
@@ -178,12 +188,14 @@ class Inverter:
         return readings
 
     def readings_of(self, group: PollGroup) -> dict[str, Reading]:
-        """The group's registers decoded from the words held, by key; none while the group's last read failed."""
+        """The group's registers decoded from the words held, by key; while the group's last read failed, only those of
+        the blocks it gave: a failed range hides its own registers, not the group's."""
         result = self.results.get(group.key)
-        if result is not None and not result.ok:
-            return {}
+        failed = result is not None and not result.ok
         readings: dict[str, Reading] = {}
         for register in group.registers:
+            if failed and result is not None and not any(block.holds(register) for block in result.blocks):
+                continue
             words = [self._words.get(address) for address in range(register.address, register.end)]
             if all(word is not None for word in words):
                 readings[register.key] = register.decode(tuple(word.word for word in words if word is not None))

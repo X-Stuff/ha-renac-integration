@@ -545,7 +545,7 @@ async def test_the_settings_reach_the_blocks_and_the_entities_after_the_reload(h
         "settings_interval_s": 60,
         "quiet_time_s": 3,
         "live_mode": {"live_mode_live_s": 2, "live_mode_energy_s": 20, "live_auto_off_s": 15},
-        "more_groups": {"power32": False, "meter_current": False, "protection": True, "protection_interval_s": 12, "extra": False, "extra_interval_s": 60},
+        "more_groups": {"power32": False, "protection": True, "protection_interval_s": 12, "extra": False, "extra_interval_s": 60},
         "dashboard": {"phase_sections": True},
         "advanced": {"reply_timeout_s": 2.5, "first_reply_timeout_s": 8, "connect_timeout_s": 4, "age_intervals": 4},
     }
@@ -609,7 +609,7 @@ async def test_the_cloud_relays_settings_reach_its_blocks_and_a_hidden_setting_k
         "settings_interval_s": 60,
         "forward_writes": True,
         "live_mode": {"live_mode_live_s": 5, "live_mode_energy_s": 60, "live_auto_off_s": 10},
-        "more_groups": {"power32": True, "meter_current": False, "protection": False, "protection_interval_s": 24, "extra": False, "extra_interval_s": 60},
+        "more_groups": {"power32": True, "protection": False, "protection_interval_s": 24, "extra": False, "extra_interval_s": 60},
         "dashboard": {"phase_sections": False},
         "advanced": {"reply_timeout_s": 2, "age_intervals": 3, "handshake": False, "forward_bad_crc": True},
     }

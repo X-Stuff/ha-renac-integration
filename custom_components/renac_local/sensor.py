@@ -4,9 +4,10 @@ Shown as one: the sixteen fault words as `Faults`; the six clock registers as `C
 power whose sum means something as that sum, the phases as attributes, its per-phase sensors disabled by default
 (Inverter and backup power have no register for the sum: it is worked out); the PV power, the sum of the two strings,
 which stay sensors too; the battery status as its mode, the request flags as attributes. A quantity whose sum means
-nothing stays per phase, only Grid voltage and Meter 1 current enabled by default. The device shows the model, the serial and the
-firmware; the connection states and the battery's flags are binary sensors. The two ways in, the cloud relay (server
-mode) and TCP polling (client mode), are diagnostic sensors of their own, each off, standing by or in use.
+nothing stays per phase, only Grid voltage enabled by default; Meter 1 current, whose sum is no current anywhere, is
+three sensors, disabled by default. The device shows the model, the serial and the firmware; the connection states and
+the battery's flags are binary sensors. The two ways in, the cloud relay (server mode) and TCP polling (client mode),
+are diagnostic sensors of their own, each off, standing by or in use.
 
 Each phase's grid export and import, which the inverter does not count, are estimated by Home Assistant from the
 phase's meter power; their names say so. The entities the dashboard's phase sections show are enabled by default
@@ -43,8 +44,8 @@ PHASE_SUMS = ("inverter_power", "eps_power", "meter1_power", "meter2_power", "me
 METER_POWER = "meter1_power"
 # The two PV strings' powers, summed as the PV power; the strings stay sensors of their own as well.
 PV_POWERS = {"pv1": "pv1_power", "pv2": "pv2_power"}
-# The per-phase quantities enabled by default; Meter 1 current's group is off by default.
-PHASES_SHOWN = ("grid_voltage", "meter1_current")
+# The per-phase quantities enabled by default.
+PHASES_SHOWN = ("grid_voltage",)
 BATTERY_STATUS_KEY = "battery_status"
 
 DEVICE_CLASSES = {
@@ -148,7 +149,8 @@ class RegisterSensor(RegisterEntity, SensorEntity):
 class SumSensor(RenacEntity, SensorEntity):
     """A power that is the sum of its parts, the parts as attributes, by name: a three-phase power, its phases `l1`,
     `l2`, `l3`; the PV power, its strings `pv1`, `pv2`. Its own register where the table has one, else the sum of the
-    parts."""
+    parts. It shows the parts' registers too, so they are read while it is enabled, their own sensors disabled or
+    not."""
 
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = "W"
@@ -159,6 +161,7 @@ class SumSensor(RenacEntity, SensorEntity):
         super().__init__(device, key, name, enabled=enabled)
         self.parts = parts
         self.has_register = key in REGISTERS_BY_KEY
+        self.register_keys = (*parts.values(), key) if self.has_register else tuple(parts.values())
 
     @classmethod
     def of_phases(cls, device: InverterDevice, base: str) -> SumSensor:
@@ -201,6 +204,7 @@ class PhaseGridEnergySensor(RenacEntity, RestoreSensor):
         key, name = (PHASE_EXPORT, "Grid export energy") if export else (PHASE_IMPORT, "Grid import energy")
         super().__init__(device, f"{key}_{phase}", f"{name} {phase.upper()} (estimate)", enabled=device.settings.phase_sections)
         self.power_key = f"{METER_POWER}_{phase}"
+        self.register_keys = (self.power_key,)
         # Export is the negative meter power, import the positive one.
         self.sign = -1 if export else 1
         self.counter = EnergyCounter()
@@ -237,6 +241,8 @@ class FaultsSensor(RenacEntity, SensorEntity):
     """The sixteen fault words as one: the set bits by name, `none` when every word is clear; the words that are not
     zero as attributes."""
 
+    register_keys = FAULT_KEYS
+
     def __init__(self, device: InverterDevice) -> None:
         super().__init__(device, "faults", "Faults", diagnostic=True)
 
@@ -259,6 +265,7 @@ class ClockSensor(RenacEntity, SensorEntity):
     registers make no date."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
+    register_keys = CLOCK_KEYS
 
     def __init__(self, device: InverterDevice) -> None:
         super().__init__(device, "clock", "Clock", diagnostic=True)

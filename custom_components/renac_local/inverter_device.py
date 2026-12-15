@@ -4,7 +4,7 @@
 mode's settings as enabled, the cloud's with server mode when the entry names a cloud, the serial learned before, and
 the settings of the Configure menu (settings.py). The poller reads on its own, whichever way is in use; every change
 it reports is pushed to the entities as the inverter's readings by key. A
-reading keeps its value until a read of its group fails; then its entity is unavailable. The serial the poller learns
+reading keeps its value until the read of its range fails; then its entity is unavailable. The serial the poller learns
 at the first connection goes into the entry's data. The device is the entry's, registered at setup; the model, the
 serial and the firmware fill it in as they are read. The entry is renamed `Renac <model> <serial>` once both are
 known, while its title is the one the integration gave last. A cloud write outside the clock is reported as an event;
@@ -13,12 +13,16 @@ While the inverter has never answered, a Repairs issue says why (issues.py). Liv
 the poller's live intervals and, in client mode, the connection held; it turns itself off after the settings' auto-off.
 The w2b relay's battery, when TCP polling's address is one (relay_battery.py), is read apart from the inverter. The
 faults read go into the entry's fault log (fault_log_store.py), each time all sixteen fault words have been read.
+
+Only the registers in use are read: those the entities in Home Assistant show, which are the enabled ones, the device's
+(the model, the serial, the firmware) and the fault words, for the fault log. A group none of them is in is not read
+(inverter.py); enabling an entity reloads the entry, and disabling one takes it out of Home Assistant.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -42,6 +46,7 @@ from .const import (
     CONF_GIVEN_TITLE,
     CONF_SERIAL,
     CONF_SERVER,
+    DEVICE_KEYS,
     DOMAIN,
     EVENT_CLOUD_WRITE,
 )
@@ -70,6 +75,8 @@ LOGGER = logging.getLogger(__name__)
 LISTED_WRITES = 100
 # The sixteen fault words' keys: the faults are known once all of them have been read.
 FAULT_KEYS = tuple(register.key for register in ALL_REGISTERS if register.address in FAULT_WORD_ADDRESSES)
+# The registers in use without an entity: the device's, and the fault words for the fault log.
+ALWAYS_USED_KEYS = (*DEVICE_KEYS, *FAULT_KEYS)
 
 
 type RenacConfigEntry = ConfigEntry[InverterDevice]
@@ -137,6 +144,9 @@ class InverterDevice(DataUpdateCoordinator[dict[str, Reading]]):
         self._notification_id = f"{DOMAIN}_{entry.entry_id}_cloud_writes"
         self.no_answer = NoAnswerIssue(hass, entry.entry_id, entry.title, poller, inverter)
         self.fault_log = FaultLogStore(hass, entry.entry_id)
+        # The registers each entity in Home Assistant shows; until the entities come, only those always used are read.
+        self._keys_used: dict[object, tuple[str, ...]] = {}
+        poller.set_keys_in_use(ALWAYS_USED_KEYS)
         poller.on_update = self._on_poller_update
         poller.on_serial_learned = self._on_serial_learned
         poller.on_cloud_write = self._on_cloud_write
@@ -171,6 +181,21 @@ class InverterDevice(DataUpdateCoordinator[dict[str, Reading]]):
             self.live_off_at = dt_util.utcnow() + timedelta(seconds=auto_off_s)
             self._live_off_timer = async_call_later(self.hass, auto_off_s, self._on_live_auto_off)
         self.async_set_updated_data(self.inverter.readings())
+
+    @callback
+    def use_registers(self, user: object, keys: Iterable[str]) -> None:
+        """An entity came into Home Assistant: the registers it shows are in use, their groups read."""
+        self._keys_used[user] = tuple(keys)
+        self._update_keys_in_use()
+
+    @callback
+    def stop_using_registers(self, user: object) -> None:
+        """An entity left Home Assistant: its registers are in use no more, unless another one shows them."""
+        self._keys_used.pop(user, None)
+        self._update_keys_in_use()
+
+    def _update_keys_in_use(self) -> None:
+        self.poller.set_keys_in_use({*ALWAYS_USED_KEYS, *(key for keys in self._keys_used.values() for key in keys)})
 
     @callback
     def _on_live_auto_off(self, _now: datetime) -> None:

@@ -45,15 +45,12 @@ SETTINGS_GROUP = PollGroup(
     SETTINGS,
     interval_s=HOUR_S,
 )
-LIVE_GROUP = PollGroup("live", "Live", (RegisterRange(11000, 114),), LIVE, interval_s=30.0, live_interval_s=5.0)
+# The live block, and Meter 1's current of each phase (V0.36) as a read of its own: 11114-11120 between them are not
+# V1.00's either.
+LIVE_GROUP = PollGroup("live", "Live", (RegisterRange(11000, 114), RegisterRange(11121, 3)), LIVE + METER_CURRENT, interval_s=30.0, live_interval_s=5.0)
 # The 32-bit copies of the live group's power values, under the same keys: read after live, its readings stand in for
 # the 16-bit ones while its last read succeeded. Off by default: other models may not have the block.
 POWER32_GROUP = PollGroup("power32", "32-bit power", (RegisterRange(11124, 34),), POWER_32BIT, interval_s=30.0, live_interval_s=5.0, enabled=False)
-# Meter 1's current of each phase, on the live group's intervals. Off by default: no inverter has been seen to answer
-# it.
-METER_CURRENT_GROUP = PollGroup(
-    "meter_current", "Meter 1 current", (RegisterRange(11121, 3),), METER_CURRENT, interval_s=30.0, live_interval_s=5.0, enabled=False
-)
 ENERGY_GROUP = PollGroup("energy", "Energy", (RegisterRange(14000, 27),), ENERGY, interval_s=300.0, live_interval_s=60.0)
 PROTECTION_GROUP = PollGroup(
     "protection",
@@ -95,14 +92,5 @@ EXTRA_GROUP = PollGroup(
 )
 
 # The order a cycle runs them in; a later group's readings replace an earlier one's under the same key.
-GROUPS: tuple[PollGroup, ...] = (
-    IDENTITY_GROUP,
-    SETTINGS_GROUP,
-    LIVE_GROUP,
-    POWER32_GROUP,
-    METER_CURRENT_GROUP,
-    ENERGY_GROUP,
-    PROTECTION_GROUP,
-    EXTRA_GROUP,
-)
+GROUPS: tuple[PollGroup, ...] = (IDENTITY_GROUP, SETTINGS_GROUP, LIVE_GROUP, POWER32_GROUP, ENERGY_GROUP, PROTECTION_GROUP, EXTRA_GROUP)
 GROUPS_BY_KEY: dict[str, PollGroup] = {group.key: group for group in GROUPS}
